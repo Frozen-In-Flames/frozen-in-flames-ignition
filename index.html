@@ -19,6 +19,8 @@
   </div>
   <div class="top-actions">
     <input id="projectTitle" aria-label="Project title" value="Untitled Frozen Session">
+    <button id="btnUndo" class="btn ghost" aria-label="Undo (Ctrl Z)">↩ Undo</button>
+    <button id="btnRedo" class="btn ghost" aria-label="Redo (Ctrl Shift Z)">↪ Redo</button>
     <button id="btnProjects" class="btn ghost">Projects</button>
     <button id="btnShare" class="btn ghost">Share</button>
     <button id="btnPublishTop" class="btn primary">Publish</button>
@@ -41,6 +43,21 @@
     </select>
   </label>
   <label class="check"><input id="loopChk" type="checkbox" checked> Loop</label>
+  <label>Pattern bars
+    <select id="patternBars" aria-label="Pattern length in bars">
+      <option value="1">1</option><option value="2">2</option>
+      <option value="4" selected>4</option><option value="8">8</option>
+    </select>
+  </label>
+  <label>Play
+    <select id="playMode" aria-label="Playback mode">
+      <option value="pattern">Pattern</option>
+      <option value="arrangement">Arrangement</option>
+      <option value="session">Session</option>
+    </select>
+  </label>
+  <span id="latencyReadout" class="status" title="Measured output latency plus manual calibration">Latency —</span>
+  <label>Ambience <input id="ambienceRange" type="range" min="0" max="1" step="0.05" value="0.7" aria-label="Interface ambience intensity"></label>
   <label class="check"><input id="metroChk" type="checkbox"> Metronome</label>
   <div id="position" aria-live="off">Bar 1 · Beat 1</div>
   <div class="master-meter" aria-label="Master level">
@@ -71,6 +88,10 @@
   <section id="editorPane" aria-label="Editor">
     <nav id="editorTabs" role="tablist">
       <button role="tab" data-tab="sequencer" class="active">Sequencer</button>
+      <button role="tab" data-tab="arrange">Arrange</button>
+      <button role="tab" data-tab="automation">Automation</button>
+      <button role="tab" data-tab="takes">Takes</button>
+      <button role="tab" data-tab="plugins">Plugins</button>
       <button role="tab" data-tab="piano">Piano Roll</button>
       <button role="tab" data-tab="vocal">Vocal Nine</button>
       <button role="tab" data-tab="tts">Aries TTS</button>
@@ -78,20 +99,107 @@
       <button role="tab" data-tab="mix">Mix &amp; Master</button>
       <button role="tab" data-tab="publish">Publish &amp; Own</button>
       <button role="tab" data-tab="feed">Feed</button>
+      <button role="tab" data-tab="cloud">Cloud</button>
     </nav>
 
     <div class="tab-page active" id="tab-sequencer">
-      <p class="hint">Tap steps to program the selected drum track. Four bars, sixteen steps each. Velocity follows tap strength rows: kick and snare hit hardest.</p>
+      <p class="hint">Tap steps to program the selected drum track. Pattern length is set in the transport. The channel rack below holds every pattern; place patterns on the playlist in Arrange, or launch scenes live in Session play mode.</p>
       <div id="stepGrid"></div>
-      <div class="row">
+      <div class="row wrap">
         <button id="btnClearPattern" class="btn small ghost">Clear pattern</button>
         <button id="btnHumanize" class="btn small ghost">Humanize velocities</button>
+        <button id="btnNewPattern" class="btn small">+ Pattern</button>
+        <button id="btnDuplicatePattern" class="btn small ghost">Duplicate pattern</button>
       </div>
+      <h3>Channel rack</h3>
+      <div id="channelRack" class="rack"></div>
     </div>
 
     <div class="tab-page" id="tab-piano">
-      <p class="hint">Selected bass or keys track. Tap a cell to place a note; tap again to remove. Rows are scale notes in the project key.</p>
+      <p class="hint">Selected bass or keys track. Tap a cell to place a note; tap again to remove. Ghost notes from other tracks show faint. Slide mode glides to the next note you tap. Chord stamp writes a full chord from the scale.</p>
+      <div class="row wrap">
+        <label>Velocity <input id="noteVelocity" type="range" min="0.1" max="1" step="0.05" value="0.85" aria-label="Note velocity"></label>
+        <label class="check"><input id="slideMode" type="checkbox"> Slide to next note</label>
+        <label>Chord
+          <select id="chordKind" aria-label="Chord kind">
+            <option value="">Single note</option><option value="triad">Triad</option>
+            <option value="seventh">Seventh</option><option value="ninth">Ninth</option>
+            <option value="sus">Suspended</option><option value="power">Power</option>
+          </select>
+        </label>
+        <label>Note length
+          <select id="noteLen" aria-label="Note length in steps">
+            <option value="2">2 steps</option><option value="4" selected>4 steps</option>
+            <option value="8">8 steps</option><option value="16">1 bar</option>
+          </select>
+        </label>
+      </div>
       <div id="pianoGrid"></div>
+    </div>
+
+
+    <div class="tab-page" id="tab-arrange">
+      <h3>Playlist</h3>
+      <p class="hint">Place patterns along the arrangement timeline. Switch Play to Arrangement in the transport and the song follows the playlist bar by bar.</p>
+      <div id="playlistGrid"></div>
+      <div class="row wrap">
+        <label>Pattern <select id="placePattern" aria-label="Pattern to place"></select></label>
+        <label>Start bar <input id="placeStart" type="number" min="1" max="32" value="1"></label>
+        <label>Length bars <input id="placeBars" type="number" min="1" max="32" value="4"></label>
+        <button id="btnPlace" class="btn primary">Place on playlist</button>
+      </div>
+      <h3>Session scenes</h3>
+      <p class="hint">Launch scenes live. In Session play mode the launched scene pattern loops until you launch another.</p>
+      <div id="sceneGrid" class="rack"></div>
+      <div class="row wrap">
+        <button id="btnNewScene" class="btn small">+ Scene from active pattern</button>
+      </div>
+    </div>
+
+    <div class="tab-page" id="tab-automation">
+      <p class="hint">Draw automation for the selected track. Click the lane to add a point, click a point to remove it. Volume, pan, saturation, and reverb move in playback and in the exported mixdown.</p>
+      <div class="row wrap">
+        <label>Parameter
+          <select id="autoParam" aria-label="Automation parameter">
+            <option value="volume">Volume</option><option value="pan">Pan</option>
+            <option value="saturation">Saturation</option><option value="reverb">Reverb</option>
+          </select>
+        </label>
+        <button id="btnClearAuto" class="btn small ghost">Clear lane</button>
+      </div>
+      <canvas id="autoCanvas" width="900" height="220" aria-label="Automation lane"></canvas>
+      <p id="autoReadout" class="status"></p>
+    </div>
+
+    <div class="tab-page" id="tab-takes">
+      <p class="hint">Punch-in recording on the selected audio track: set the punch range, arm, and the take lands exactly in the range with latency compensation applied. Select the best region from each take to comp the final vocal.</p>
+      <div class="row wrap">
+        <label>Punch in bar <input id="punchIn" type="number" min="1" max="32" value="1"></label>
+        <label>Punch out bar <input id="punchOut" type="number" min="2" max="33" value="3"></label>
+        <button id="btnPunch" class="btn rec">● Punch record</button>
+        <label>Manual latency ms <input id="latencyMs" type="number" min="-200" max="500" value="0"></label>
+        <button id="btnLatency" class="btn ghost">Measure latency</button>
+      </div>
+      <p id="latencyDetail" class="status"></p>
+      <h3>Takes on selected track</h3>
+      <div id="takeList"></div>
+      <h3>Clip warp</h3>
+      <p class="hint">Fit any audio clip to bars with pitch-preserved granular time-stretch, or set its rate directly.</p>
+      <div id="warpList"></div>
+    </div>
+
+    <div class="tab-page" id="tab-plugins">
+      <p class="hint">Insert rack on the selected track or bus. Add modules, reorder them, bypass them, tune them. Presets save your rack. The module format is open: type, bypass, parameters, in order.</p>
+      <div class="row wrap">
+        <label>Rack target <select id="rackTarget" aria-label="Rack target"></select></label>
+        <label>Module <select id="pluginType" aria-label="Plugin module type"></select></label>
+        <button id="btnAddPlugin" class="btn primary">Add module</button>
+        <button id="btnSaveRackPreset" class="btn ghost">Save rack preset</button>
+        <select id="rackPreset" aria-label="Rack preset"></select>
+        <button id="btnLoadRackPreset" class="btn ghost">Load preset</button>
+      </div>
+      <div id="pluginRack"></div>
+      <p id="workletStatus" class="status">Audio thread processor loads with the first playback.</p>
     </div>
 
     <div class="tab-page" id="tab-vocal">
@@ -165,6 +273,10 @@
     <div class="tab-page" id="tab-mix">
       <h3>Mixer</h3>
       <div id="mixer"></div>
+      <h3>Group buses and sends</h3>
+      <p class="hint">Route tracks to a bus with its own Vocal Nine chain and insert rack. Sends feed shared reverb and delay returns after the fader.</p>
+      <div id="busMixer"></div>
+      <div class="row wrap"><button id="btnAddBus" class="btn small">+ Bus</button></div>
       <h3>Master &amp; analysis</h3>
       <div class="row wrap">
         <label>Master gain <input id="masterGain" type="range" min="0" max="1.5" step="0.01" value="0.9"></label>
@@ -205,8 +317,75 @@
     </div>
 
     <div class="tab-page" id="tab-feed">
-      <p class="hint">Songs you publish appear here with likes and comments. This feed is stored on this device until the cloud backend phase; nothing here is fake, and nothing leaves your browser.</p>
+      <p class="hint">Songs you publish appear here with likes and comments. In local mode this feed lives on your device. Connect your server in the Cloud tab and publishing, likes, and comments go public through your own backend.</p>
       <div id="feedList"></div>
+    </div>
+
+    <div class="tab-page" id="tab-cloud">
+      <p class="hint" id="cloudMode">Local mode: projects, feed, and profile live on this device. Connect your Ignition server for accounts, sync, public feed, live rooms, and distribution intake. The server ships in this repository and runs anywhere you control.</p>
+      <div class="cards">
+        <div class="card">
+          <h3>Server</h3>
+          <label>Server address <input id="cloudEndpoint" placeholder="https://your-server.example" aria-label="Server address"></label>
+          <div class="row wrap">
+            <button id="btnCloudSave" class="btn primary">Connect</button>
+            <button id="btnCloudHealth" class="btn ghost">Check server</button>
+          </div>
+          <p id="cloudStatus" class="status"></p>
+        </div>
+        <div class="card">
+          <h3>Account</h3>
+          <label>Name <input id="acctName" aria-label="Account name"></label>
+          <label>Email <input id="acctEmail" type="email" aria-label="Account email"></label>
+          <label>Password <input id="acctPassword" type="password" aria-label="Account password"></label>
+          <div class="row wrap">
+            <button id="btnRegister" class="btn primary">Create account</button>
+            <button id="btnLogin" class="btn">Sign in</button>
+            <button id="btnLogout" class="btn ghost">Sign out</button>
+          </div>
+          <p id="acctStatus" class="status"></p>
+        </div>
+        <div class="card">
+          <h3>Cloud projects</h3>
+          <div class="row wrap">
+            <button id="btnCloudSaveProject" class="btn primary">Save to cloud</button>
+            <button id="btnCloudList" class="btn ghost">List cloud projects</button>
+          </div>
+          <div id="cloudProjectList"></div>
+        </div>
+        <div class="card">
+          <h3>Live room</h3>
+          <p>Everyone in the room hears edits as they happen: patterns, notes, mixer, transport settings.</p>
+          <label>Room <input id="roomId" value="frozen-room" aria-label="Room name"></label>
+          <div class="row wrap">
+            <button id="btnJoinRoom" class="btn primary">Join room</button>
+            <button id="btnLeaveRoom" class="btn ghost">Leave</button>
+          </div>
+          <p id="roomStatus" class="status"></p>
+        </div>
+        <div class="card">
+          <h3>Peer link, no server</h3>
+          <p>Host creates a code, sends it to a collaborator, they answer with a code back. Edits sync peer to peer.</p>
+          <div class="row wrap">
+            <button id="btnPeerHost" class="btn">Host: create code</button>
+            <button id="btnPeerJoin" class="btn ghost">Join with code</button>
+          </div>
+          <textarea id="peerCode" rows="3" aria-label="Peer connection code" placeholder="Connection code appears here"></textarea>
+          <div class="row wrap">
+            <button id="btnPeerAccept" class="btn small">Accept answer code</button>
+          </div>
+          <p id="peerStatus" class="status"></p>
+        </div>
+        <div class="card">
+          <h3>Distribution delivery</h3>
+          <p>Build the delivery package: mixdown reference, metadata, royalty splits, provenance. Send it to your server intake or download it. Store delivery itself uses distributor credentials you hold; nothing here fakes that step.</p>
+          <div class="row wrap">
+            <button id="btnDistPackage" class="btn primary">Download delivery package</button>
+            <button id="btnDistIntake" class="btn ghost">Send to server intake</button>
+          </div>
+          <p id="distStatus" class="status"></p>
+        </div>
+      </div>
     </div>
   </section>
 </main>
@@ -228,7 +407,7 @@
     <h3>Local profile</h3>
     <label>Name <input id="profileName" value="Aries Hilton"></label>
     <label>Color <input id="profileColor" type="color" value="#47c2ff"></label>
-    <p class="status">Stored on this device. Cloud accounts arrive with the backend phase; your work is yours either way.</p>
+    <p class="status">Stored on this device. Cloud accounts live in the Cloud tab when your server is connected; your work is yours either way.</p>
   </div>
 </div>
 
@@ -239,6 +418,10 @@
 </footer>
 
 <script src="js/core.js"></script>
+<script src="js/plugins.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/social.js"></script>
+<script src="js/ui.js"></script>
 <script src="js/tts.js"></script>
 <script src="js/app.js"></script>
 </body>

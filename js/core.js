@@ -49,6 +49,11 @@
       volume: 0.8, pan: 0, mute: false, solo: false,
       color: { drums: '#ff7847', bass: '#47c2ff', keys: '#b78bff', audio: '#5ee0a0', tts: '#ffd166' }[type] || '#cccccc',
       fx: defaultFx(),
+      busId: 'master',
+      sends: { reverb: 0, delay: 0 },
+      automation: { volume: [], pan: [], saturation: [], reverb: [] },
+      plugins: [],
+      takes: [],
     };
     if (type === 'drums') {
       t.pattern = {};
@@ -83,13 +88,27 @@
       author: 'Aries Drake Hilton (Frozen In Flames)',
       createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
       tracks: [],
+      patternBars: 4, arrangementBars: 8, playMode: 'pattern',
+      patterns: [], playlist: [], scenes: [], activePatternId: null,
+      buses: [
+        { id: 'bus-drums', name: 'Drums Bus', volume: 0.9, pan: 0, mute: false, fx: defaultFx(), plugins: [] },
+        { id: 'bus-vocal', name: 'Vocal Bus', volume: 0.9, pan: 0, mute: false, fx: defaultFx(), plugins: [] },
+      ],
+      latencyMs: 0,
     };
     const drums = makeTrack('drums', '808 Drums');
     const bass = makeTrack('bass', '808 Bass');
     const keys = makeTrack('keys', 'Keys');
     const vocal = makeTrack('audio', 'Vocal');
     applyGenrePattern(p, drums, bass, keys, 'rage trap', 7);
+    drums.busId = 'bus-drums'; bass.busId = 'bus-drums';
+    vocal.busId = 'bus-vocal'; vocal.sends = { reverb: 0.25, delay: 0.1 };
     p.tracks = [drums, bass, keys, vocal];
+    const pat = snapshotPattern(p, 'Pattern A');
+    p.patterns = [pat];
+    p.activePatternId = pat.id;
+    p.playlist = [{ id: uid('place'), patternId: pat.id, startBar: 0, bars: 8 }];
+    p.scenes = [{ id: uid('scene'), name: 'Scene A', patternId: pat.id }];
     return p;
   }
 
@@ -269,7 +288,7 @@
   function serializeProject(project) {
     const copy = JSON.parse(JSON.stringify(project));
     for (const t of copy.tracks) {
-      if (t.clips) t.clips = t.clips.map((c) => ({ id: c.id, name: c.name, startStep: c.startStep, rate: c.rate, duration: c.duration, blobKey: c.blobKey || null }));
+      if (t.clips) t.clips = t.clips.map((c) => ({ id: c.id, name: c.name, startStep: c.startStep, rate: c.rate, duration: c.duration, blobKey: c.blobKey || null, warpBars: c.warpBars || 0, offset: c.offset || 0 }));
     }
     return copy;
   }
@@ -355,6 +374,273 @@
     return pattern;
   }
 
+  // ---- Phase 2: history ----------------------------------------------------
+  function createHistory(limit) {
+    return { past: [], future: [], limit: limit || 80 };
+  }
+  function historyPush(h, state) {
+    h.past.push(JSON.stringify(state));
+    if (h.past.length > h.limit) h.past.shift();
+    h.future = [];
+    return h;
+  }
+  function historyUndo(h, current) {
+    if (!h.past.length) return null;
+    h.future.push(JSON.stringify(current));
+    return JSON.parse(h.past.pop());
+  }
+  function historyRedo(h, current) {
+    if (!h.future.length) return null;
+    h.past.push(JSON.stringify(current));
+    return JSON.parse(h.future.pop());
+  }
+
+  // ---- Automation ----------------------------------------------------------
+  function automationValue(points, step, fallback) {
+    if (!points || !points.length) return fallback;
+    const pts = points.slice().sort((a, b) => a.step - b.step);
+    if (step <= pts[0].step) return pts[0].value;
+    if (step >= pts[pts.length - 1].step) return pts[pts.length - 1].value;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i + 1];
+      if (step >= a.step && step <= b.step) {
+        if (b.step === a.step) return b.value;
+        const t = (step - a.step) / (b.step - a.step);
+        return a.value + (b.value - a.value) * t;
+      }
+    }
+    return fallback;
+  }
+  function setAutomationPoint(track, param, step, value) {
+    if (!track.automation) track.automation = { volume: [], pan: [], saturation: [], reverb: [] };
+    if (!track.automation[param]) track.automation[param] = [];
+    const pts = track.automation[param];
+    const existing = pts.find((p) => p.step === step);
+    if (existing) existing.value = value; else pts.push({ step, value });
+    pts.sort((a, b) => a.step - b.step);
+    return pts;
+  }
+
+  // ---- Buses and sends -----------------------------------------------------
+  function routeForTrack(project, track) {
+    const bus = (project.buses || []).find((b) => b.id === track.busId);
+    return {
+      destination: bus ? bus.id : 'master',
+      busName: bus ? bus.name : 'Master',
+      sends: { reverb: (track.sends && track.sends.reverb) || 0, delay: (track.sends && track.sends.delay) || 0 },
+    };
+  }
+
+  // ---- Takes and comping ---------------------------------------------------
+  function compSegments(track) {
+    const segments = [];
+    for (const take of track.takes || []) {
+      for (const region of take.regions || []) {
+        if (!region.selected) continue;
+        segments.push({
+          takeId: take.id, blobKey: take.blobKey, name: take.name,
+          startStep: region.startStep, endStep: region.endStep,
+          offsetSteps: region.startStep - (take.startStep || 0),
+          rate: take.rate || 1,
+        });
+      }
+    }
+    return segments.sort((a, b) => a.startStep - b.startStep);
+  }
+  function selectCompRegion(track, takeId, startStep, endStep) {
+    for (const take of track.takes || []) {
+      take.regions = (take.regions || []).filter((r) => r.endStep <= startStep || r.startStep >= endStep);
+      if (take.id === takeId) take.regions.push({ startStep, endStep, selected: true });
+    }
+    return compSegments(track);
+  }
+
+  // ---- Latency -------------------------------------------------------------
+  function latencyReport(ctxLike, manualMs) {
+    const outputMs = ((ctxLike && (ctxLike.outputLatency || 0)) * 1000);
+    const baseMs = ((ctxLike && (ctxLike.baseLatency || 0)) * 1000);
+    const totalMs = outputMs + baseMs + (manualMs || 0);
+    return { outputMs, baseMs, manualMs: manualMs || 0, totalMs };
+  }
+  function latencyOffsetSteps(totalMs, bpm) {
+    return Math.round((totalMs / 1000) / stepDuration(bpm));
+  }
+  function compensatedStartStep(startStep, totalMs, bpm) {
+    return Math.max(0, startStep - latencyOffsetSteps(totalMs, bpm));
+  }
+
+  // ---- Warp ----------------------------------------------------------------
+  function warpRateForBars(clipSeconds, bars, bpm) { return fitRate(clipSeconds, bars, bpm); }
+  function warpedDuration(clipSeconds, rate) { return clipSeconds / (rate || 1); }
+
+  // ---- Patterns, playlist, session ----------------------------------------
+  function snapshotPattern(project, name) {
+    const drums = project.tracks.find((t) => t.type === 'drums');
+    const notesByType = {};
+    for (const t of project.tracks) if (t.notes) notesByType[t.type] = JSON.parse(JSON.stringify(t.notes));
+    return {
+      id: uid('pat'), name: name || 'Pattern',
+      bars: project.patternBars || project.bars || 4,
+      drums: drums ? JSON.parse(JSON.stringify(drums.pattern)) : {},
+      notesByType,
+    };
+  }
+  function applyPattern(project, pattern) {
+    if (!pattern) return project;
+    project.patternBars = pattern.bars;
+    project.bars = pattern.bars;
+    for (const t of project.tracks) {
+      if (t.type === 'drums' && pattern.drums) t.pattern = JSON.parse(JSON.stringify(pattern.drums));
+      if (t.notes && pattern.notesByType && pattern.notesByType[t.type]) {
+        t.notes = JSON.parse(JSON.stringify(pattern.notesByType[t.type]));
+      }
+    }
+    project.activePatternId = pattern.id;
+    return project;
+  }
+  function resizePatternData(project, bars) {
+    const steps = bars * 16;
+    project.patternBars = bars; project.bars = bars;
+    for (const t of project.tracks) {
+      if (t.pattern) for (const v of DRUM_VOICES) {
+        const old = t.pattern[v] || [];
+        t.pattern[v] = Array.from({ length: steps }, (_, i) => old[i % Math.max(1, old.length)] || 0);
+        if (bars < 4) t.pattern[v] = old.slice(0, steps).concat(emptySteps(0)).slice(0, steps);
+        while (t.pattern[v].length < steps) t.pattern[v].push(0);
+      }
+      if (t.notes) t.notes = t.notes.filter((n) => n.step < steps);
+    }
+    const active = (project.patterns || []).find((p) => p.id === project.activePatternId);
+    if (active) Object.assign(active, snapshotPattern(project, active.name), { id: active.id });
+    return project;
+  }
+  function patternAtBar(project, bar) {
+    if (project.playMode === 'arrangement') {
+      const place = (project.playlist || []).find((pl) => bar >= pl.startBar && bar < pl.startBar + pl.bars);
+      if (place) return (project.patterns || []).find((p) => p.id === place.patternId) || null;
+      return null;
+    }
+    return (project.patterns || []).find((p) => p.id === project.activePatternId) || null;
+  }
+  function patternStepData(project, absoluteStep) {
+    const bar = Math.floor(absoluteStep / 16);
+    const pattern = patternAtBar(project, bar);
+    if (!pattern) return null;
+    const localStep = absoluteStep % (pattern.bars * 16);
+    return { pattern, localStep };
+  }
+
+  // ---- Piano roll tools ----------------------------------------------------
+  function ghostNotes(project, track) {
+    const ghosts = [];
+    for (const t of project.tracks) {
+      if (t.id === track.id || !t.notes) continue;
+      for (const n of t.notes) ghosts.push({ step: n.step, midi: n.midi, len: n.len, from: t.name });
+    }
+    return ghosts;
+  }
+  function chordNotes(key, mode, rootDegree, octave, kind) {
+    const scale = SCALES[mode] || SCALES.minor;
+    const base = 12 * ((octave == null ? 4 : octave) + 1) + key;
+    const deg = (d) => base + scale[((d % 7) + 7) % 7] + 12 * Math.floor(d / 7);
+    const kinds = {
+      triad: [0, 2, 4], seventh: [0, 2, 4, 6], ninth: [0, 2, 4, 6, 8],
+      sus: [0, 3, 4], power: [0, 4, 7],
+    };
+    return (kinds[kind] || kinds.triad).map((d) => deg(rootDegree + d));
+  }
+  function stampChord(track, step, midis, len, vel) {
+    for (const midi of midis) {
+      if (!track.notes.some((n) => n.step === step && n.midi === midi)) {
+        track.notes.push({ step, midi, len: len || 8, vel: vel == null ? 0.8 : vel });
+      }
+    }
+    return track.notes;
+  }
+  function setNoteVelocity(track, step, midi, vel) {
+    const n = track.notes.find((x) => x.step === step && x.midi === midi);
+    if (n) n.vel = clamp(vel, 0.05, 1);
+    return n || null;
+  }
+  function addSlideNote(track, step, midi, slideTo, len, vel) {
+    const note = { step, midi, slideTo, len: len || 8, vel: vel == null ? 0.85 : vel };
+    track.notes.push(note);
+    return note;
+  }
+
+  // ---- Plugin registry -----------------------------------------------------
+  const PLUGIN_TYPES = {
+    gain: { label: 'Gain', params: { gain: 1 } },
+    eq3: { label: 'Three-Band EQ', params: { low: 0, mid: 0, high: 0 } },
+    compressor: { label: 'Compressor', params: { amount: 0.4 } },
+    saturation: { label: 'Saturation', params: { drive: 0.3 } },
+    filter: { label: 'Filter', params: { cutoff: 8000, resonance: 0.7 } },
+    doubler: { label: 'Doubler', params: { amount: 0.3 } },
+    delay: { label: 'Delay', params: { amount: 0.25, time: 0.375 } },
+    reverb: { label: 'Reverb', params: { amount: 0.3 } },
+    freeze: { label: 'Freeze Sustain', params: { amount: 0.35 } },
+  };
+  function makePlugin(type) {
+    const def = PLUGIN_TYPES[type];
+    if (!def) throw new Error('Unknown plugin type: ' + type);
+    return { id: uid('plug'), type, bypass: false, params: Object.assign({}, def.params) };
+  }
+  function movePlugin(list, id, dir) {
+    const i = list.findIndex((p) => p.id === id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= list.length) return list;
+    const tmp = list[i]; list[i] = list[j]; list[j] = tmp;
+    return list;
+  }
+
+  // ---- Distribution package ------------------------------------------------
+  function distributionPackage(project, splits, provenance) {
+    const totalPct = (splits || []).reduce((a, s) => a + s.pct, 0);
+    return {
+      kind: 'frozen-in-flames-distribution-package',
+      version: 1,
+      title: project.title,
+      author: project.author,
+      bpm: project.bpm, key: NOTE_NAMES[project.key], mode: project.mode,
+      splits: splits || [], splitsTotalPct: totalPct,
+      recoupment: 0, debt: 0,
+      provenance: provenance || null,
+      project: serializeProject(project),
+      createdAt: new Date().toISOString(),
+      deliveryNote: 'Package ready for delivery intake. Store delivery itself requires distributor credentials held by the artist.',
+    };
+  }
+
+  // ---- Migration -----------------------------------------------------------
+  function normalizeProject(p) {
+    p.version = 2;
+    p.patternBars = p.patternBars || p.bars || 4;
+    p.bars = p.patternBars;
+    p.arrangementBars = p.arrangementBars || 8;
+    p.playMode = p.playMode || 'pattern';
+    p.buses = p.buses || [];
+    p.patterns = p.patterns || [];
+    p.playlist = p.playlist || [];
+    p.scenes = p.scenes || [];
+    p.latencyMs = p.latencyMs || 0;
+    for (const t of p.tracks || []) {
+      t.busId = t.busId || 'master';
+      t.sends = t.sends || { reverb: 0, delay: 0 };
+      t.automation = t.automation || { volume: [], pan: [], saturation: [], reverb: [] };
+      t.plugins = t.plugins || [];
+      t.takes = t.takes || [];
+      t.fx = Object.assign(defaultFx(), t.fx || {});
+    }
+    if (!p.patterns.length && p.tracks && p.tracks.length) {
+      const pat = snapshotPattern(p, 'Pattern A');
+      p.patterns = [pat]; p.activePatternId = pat.id;
+      p.playlist = [{ id: uid('place'), patternId: pat.id, startBar: 0, bars: p.arrangementBars }];
+      p.scenes = [{ id: uid('scene'), name: 'Scene A', patternId: pat.id }];
+    }
+    return p;
+  }
+
+
   return {
     NOTE_NAMES, SCALES, DRUM_VOICES, DRUM_MIDI, GENRES, VOCAL_PRESETS,
     midiToFreq, freqToMidi, noteName, clamp, rng, seedFromString, uid,
@@ -364,5 +650,14 @@
     royaltySplit, canonical, fnv1a, provenancePacket,
     exportMidi, serializeProject, shareEncode, shareDecode,
     analyzeSamples, beatboxToPattern,
+    createHistory, historyPush, historyUndo, historyRedo,
+    automationValue, setAutomationPoint, routeForTrack,
+    compSegments, selectCompRegion,
+    latencyReport, latencyOffsetSteps, compensatedStartStep,
+    warpRateForBars, warpedDuration,
+    snapshotPattern, applyPattern, resizePatternData, patternAtBar, patternStepData,
+    ghostNotes, chordNotes, stampChord, setNoteVelocity, addSlideNote,
+    PLUGIN_TYPES, makePlugin, movePlugin,
+    distributionPackage, normalizeProject,
   };
 });

@@ -1,0 +1,12 @@
+{
+  "name": "frozen-in-flames-ignition",
+  "version": "2.0.0",
+  "description": "Frozen In Flames: Ignition — Unified Music Creation Studio by Aries Drake Hilton (Frozen In Flames)",
+  "private": true,
+  "scripts": {
+    "test": "node tests/core.test.js && node tests/server.test.js",
+    "server": "node server/server.js",
+    "brand-scan": "node scripts/brand-scan.js"
+  },
+  "license": "Apache-2.0"
+}

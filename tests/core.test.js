@@ -95,4 +95,121 @@ test('beatbox onsets become a drum pattern', () => {
   assert.ok(hits >= 2, 'at least two onsets mapped, got ' + hits);
 });
 
+// ---- Phase 2 ----
+test('undo and redo history', () => {
+  const h = C.createHistory(10);
+  C.historyPush(h, { title: 'one' });
+  C.historyPush(h, { title: 'two' });
+  assert.strictEqual(C.historyUndo(h, { title: 'three' }).title, 'two');
+  assert.strictEqual(C.historyUndo(h, { title: 'two' }).title, 'one');
+  assert.strictEqual(C.historyRedo(h, { title: 'one' }).title, 'two');
+  assert.strictEqual(C.historyRedo(h, { title: 'two' }).title, 'three');
+});
+
+test('automation interpolation', () => {
+  const track = C.makeTrack('audio', 'Vocal');
+  C.setAutomationPoint(track, 'volume', 0, 0.2);
+  C.setAutomationPoint(track, 'volume', 16, 1);
+  assert.ok(Math.abs(C.automationValue(track.automation.volume, 8, 0.8) - 0.6) < 1e-9);
+  assert.strictEqual(C.automationValue(track.automation.volume, 64, 0.8), 1);
+  assert.strictEqual(C.automationValue([], 8, 0.8), 0.8);
+});
+
+test('bus routing and sends model', () => {
+  const p = C.starterProject();
+  const vocal = p.tracks.find((t) => t.type === 'audio');
+  const route = C.routeForTrack(p, vocal);
+  assert.strictEqual(route.busName, 'Vocal Bus');
+  assert.ok(route.sends.reverb > 0);
+  const keys = p.tracks.find((t) => t.type === 'keys');
+  assert.strictEqual(C.routeForTrack(p, keys).destination, 'master');
+});
+
+test('takes comp selection', () => {
+  const track = C.makeTrack('audio', 'Vocal');
+  track.takes = [
+    { id: 't1', name: 'Take 1', blobKey: 'a', startStep: 0, rate: 1, regions: [{ startStep: 0, endStep: 32, selected: true }] },
+    { id: 't2', name: 'Take 2', blobKey: 'b', startStep: 0, rate: 1, regions: [] },
+  ];
+  const segs = C.selectCompRegion(track, 't2', 16, 32);
+  assert.strictEqual(segs.length, 1);
+  assert.strictEqual(segs[0].takeId, 't2');
+  assert.strictEqual(segs[0].offsetSteps, 16);
+});
+
+test('latency offset math', () => {
+  const report = C.latencyReport({ outputLatency: 0.01, baseLatency: 0.005 }, 5);
+  assert.ok(Math.abs(report.totalMs - 20) < 1e-9);
+  // 20ms at 120bpm: step = 125ms, rounds to 0 steps; 200ms -> 2 steps (250ms grid, nearest)
+  assert.strictEqual(C.latencyOffsetSteps(200, 120), 2);
+  assert.strictEqual(C.compensatedStartStep(16, 200, 120), 14);
+  assert.strictEqual(C.compensatedStartStep(1, 5000, 120), 0);
+});
+
+test('warp fit math', () => {
+  assert.ok(Math.abs(C.warpRateForBars(8, 2, 120) - 2) < 1e-9);
+  assert.strictEqual(C.warpedDuration(8, 2), 4);
+});
+
+test('patterns, playlist, session model', () => {
+  const p = C.starterProject();
+  assert.strictEqual(p.patterns.length, 1);
+  assert.strictEqual(C.patternAtBar(p, 0).id, p.activePatternId);
+  p.playMode = 'arrangement';
+  assert.strictEqual(C.patternAtBar(p, 7).id, p.activePatternId);
+  const data = C.patternStepData(p, 16 * 5 + 3);
+  assert.strictEqual(data.localStep, 3 + 16 * 1); // wraps inside 4-bar pattern at bar 5 -> local bar 1
+  C.resizePatternData(p, 2);
+  assert.strictEqual(p.patternBars, 2);
+  assert.strictEqual(p.tracks[0].pattern.kick.length, 32);
+  C.resizePatternData(p, 8);
+  assert.strictEqual(p.tracks[0].pattern.kick.length, 128);
+});
+
+test('piano tools: ghost, velocity, slide, chord stamp', () => {
+  const p = C.starterProject();
+  const keys = p.tracks.find((t) => t.type === 'keys');
+  const bass = p.tracks.find((t) => t.type === 'bass');
+  assert.ok(C.ghostNotes(p, keys).some((g) => g.from === bass.name));
+  const chord = C.chordNotes(p.key, p.mode, 0, 4, 'seventh');
+  assert.strictEqual(chord.length, 4);
+  C.stampChord(keys, 32, chord, 8, 0.7);
+  assert.ok(keys.notes.some((n) => n.step === 32 && n.midi === chord[0]));
+  C.setNoteVelocity(keys, 32, chord[0], 0.4);
+  assert.strictEqual(keys.notes.find((n) => n.step === 32 && n.midi === chord[0]).vel, 0.4);
+  const slide = C.addSlideNote(bass, 0, 38, 41, 8, 0.9);
+  assert.strictEqual(slide.slideTo, 41);
+});
+
+test('plugin registry order and bypass model', () => {
+  const list = [C.makePlugin('eq3'), C.makePlugin('saturation'), C.makePlugin('delay')];
+  C.movePlugin(list, list[2].id, -1);
+  assert.strictEqual(list[1].type, 'delay');
+  list[0].bypass = true;
+  assert.ok(list[0].bypass);
+  assert.throws(() => C.makePlugin('nope'));
+});
+
+test('distribution package carries splits and no debt', () => {
+  const p = C.starterProject();
+  const pkg = C.distributionPackage(p, [{ name: 'Artist', pct: 80 }, { name: 'Label', pct: 20 }], { hash: 'abc' });
+  assert.strictEqual(pkg.splitsTotalPct, 100);
+  assert.strictEqual(pkg.recoupment, 0);
+  assert.strictEqual(pkg.debt, 0);
+  assert.ok(pkg.deliveryNote.includes('credentials'));
+});
+
+test('normalize migrates phase 1 projects', () => {
+  const old = {
+    version: 1, id: 'x', title: 'Old', bpm: 120, key: 0, mode: 'minor', bars: 4,
+    author: 'A', createdAt: '', updatedAt: '',
+    tracks: [{ id: 't', type: 'audio', name: 'Vocal', volume: 0.8, pan: 0, mute: false, solo: false, fx: {}, clips: [] }],
+  };
+  const p = C.normalizeProject(old);
+  assert.strictEqual(p.version, 2);
+  assert.strictEqual(p.tracks[0].busId, 'master');
+  assert.ok(Array.isArray(p.tracks[0].automation.volume));
+  assert.strictEqual(p.patterns.length, 1);
+});
+
 console.log('\n' + passed + ' tests passed');
