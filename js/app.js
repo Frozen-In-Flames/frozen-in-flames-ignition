@@ -1,4 +1,4 @@
-// Frozen In Flames Studio One — application
+// Frozen In Flames: Ignition — application
 // By Aries Drake Hilton (Frozen In Flames), Lucid Triangulation Records.
 (function () {
   'use strict';
@@ -528,7 +528,7 @@
   // ---------- IndexedDB storage ----------
   function idb() {
     return new Promise((resolve, reject) => {
-      const req = indexedDB.open('fif-studio-one', 1);
+      const req = indexedDB.open('fif-ignition', 1);
       req.onupgradeneeded = () => {
         req.result.createObjectStore('projects', { keyPath: 'id' });
         req.result.createObjectStore('audio');

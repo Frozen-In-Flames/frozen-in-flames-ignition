@@ -1,4 +1,4 @@
-// Frozen In Flames Studio One — core logic (pure, testable in Node and browser)
+// Frozen In Flames: Ignition — core logic (pure, testable in Node and browser)
 // By Aries Drake Hilton (Frozen In Flames), Lucid Triangulation Records.
 (function (root, factory) {
   const api = factory();

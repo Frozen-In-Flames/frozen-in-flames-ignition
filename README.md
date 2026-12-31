@@ -1,10 +1,12 @@
-# Frozen In Flames Studio One
+# Frozen In Flames: Ignition
+
+Unified Music Creation Studio — create, collaborate, release, own.
 
 A complete browser music studio by **Aries Drake Hilton (Frozen In Flames)**,
 Lucid Triangulation Records. Create, collaborate, release, own — in one
 product, assembled from his own estate of tools.
 
-Live: https://frozen-in-flames.github.io/frozen-in-flames-studio-one/
+Live: https://frozen-in-flames.github.io/frozen-in-flames-ignition/
 
 ## What is in the studio
 
@@ -79,7 +81,7 @@ All estate repositories live under https://github.com/Frozen-In-Flames
 - Share links carry project structure and patterns; recorded audio moves
   through project export and the saved-project store, not the link.
 - Live co-editing opens the estate co-editing surface; in-session
-  peer editing inside Studio One is a later phase.
+  peer editing inside Ignition is a later phase.
 - The Aries TTS model downloads on first render (about 95 MB) from his
   voice publication, then the browser caches it. Synthesis is local;
   text never leaves the device.
