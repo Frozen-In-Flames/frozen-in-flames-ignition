@@ -10,7 +10,7 @@ Live: https://frozen-in-flames.github.io/frozen-in-flames-ignition/
 
 ## The studio
 
-- **Multitrack session** — drum, bass, keys, audio, and Aries TTS tracks;
+- **Multitrack session** — drum, bass, keys, marxophone, audio, and Aries TTS tracks;
   transport with BPM, key, mode, loop, metronome; timeline with playhead;
   per-track volume, pan, mute, solo; mixer strips. The whole interface
   reacts to the mix: ice and fire ambience driven by measured gain, with
@@ -32,8 +32,10 @@ Live: https://frozen-in-flames.github.io/frozen-in-flames-ignition/
 - **Buses and sends** — group buses with their own Vocal Nine chain and
   insert rack; post-fader reverb and delay sends to shared returns.
 - **Plugin rack** — reorderable, bypassable insert modules per track or
-  bus: gain, three-band EQ, compressor, saturation, filter, doubler,
-  delay, reverb, freeze sustain. Rack presets save and load. The module
+  bus: gain, three-band EQ, compressor, saturation, flame saturation
+  (ember, blaze, inferno, cinder curves), filter, doubler, delay,
+  reverb, freeze sustain, spectral freeze, pitch correction with
+  doubling on the audio thread. Rack presets save and load. The module
   format is open (type, bypass, parameters, in order); external plugin
   loading is a documented future step.
 - **Recording, punch-in, takes, comping** — microphone recording to a
@@ -56,6 +58,11 @@ Live: https://frozen-in-flames.github.io/frozen-in-flames-ignition/
   way he builds covers: one clean layer with no effect, one processed
   layer, on the Vocal Bus. Quantize trims silence, snaps to the bar, and
   time-stretches inside the quantize so phrases fit the rap grid.
+  Emotion control changes speaking pace only, and says so.
+- **Marxophone** — hammer-strike additive voice (saw, shimmer, chime,
+  noise hammer transient, sweeping body filter, tube waveshaper) with
+  microtonal tunings: 12/19/24/31 equal divisions, just intonation,
+  and Pythagorean, selectable per note track.
 - **Prompt starter** — describe the record; drums, 808 bass, and chords
   are programmed from the prompt, in key, reproducibly seeded.
 - **Chord progressions** — theory-driven progressions in the project key
@@ -80,21 +87,37 @@ Live: https://frozen-in-flames.github.io/frozen-in-flames-ignition/
 - **Visualizer** — audio-reactive ice-and-fire canvas driven by the live
   mix, recordable to video with the mix audio for sharing.
 - **Royalty dashboard** — percentage splits paid from the first dollar.
-  No recoupment. No debt. Ever.
+  Service share is 15 percent. No recoupment. No debt. Ever. Connected
+  to your server it reads the real ledger: releases, contracts, earnings
+  reports, balance that can never go negative, and ledger withdrawals
+  that record honestly and never claim money was sent.
 - **Distribution delivery package** — one download carrying the mixdown,
   metadata, royalty splits, and provenance, ready for delivery intake.
   Store delivery itself requires distributor credentials held by the
   artist; the package and intake are real, that final step is never faked.
-- **Feed** — published songs with likes and comments, local on device or
-  public through your server.
+- **Feed** — published songs with search, artist filter, plays, likes,
+  and comments, local on device or public through your server. Guests
+  listen free; publishing, likes, comments, follows, and cloud saves
+  need an account. Song view carries a reactive canvas and a shareable
+  public song page on your server host. Artist profiles list songs and
+  follower counts, with follow and unfollow.
 
 ## Cloud and collaboration
 
 The repository ships a deployable server (`server/server.js`,
-zero-dependency Node): accounts with hashed passwords and signed tokens,
-project and content-addressed audio storage, a public feed with likes
-and comments, a live collaboration room relay, and distribution package
-intake. Run it anywhere you control, enter its address in the Cloud tab,
+zero-dependency Node) implementing the versioned cloud contract in
+`API.md`: handle and passphrase accounts with hashed passphrases and
+bearer sessions, project saves that append versions, content-addressed
+audio and video blobs, publish with server-side provenance verification,
+public feed with search and artist filter, profiles and follows, public
+song pages, a royalty ledger, collaboration rooms (socket relay, event
+stream, polling), peer signaling, rate limits, and an origin allowlist.
+The schema lives in `server/migrations` (three migrations, twenty-one
+tables); the default embedded store mirrors it exactly, and
+`DATABASE_URL` plus an operator-installed SQL driver switches to an
+external SQL database via `scripts/migrate.js`. The client speaks the
+contract through `js/fif-cloud.js`, queues saves offline, and flushes
+when the network returns. Run it anywhere you control, enter its address in the Cloud tab,
 and the studio gains accounts, sync, public publishing, and live rooms
 where edits stream to everyone present. Without a server, everything
 works in local mode and says so. Peer-to-peer collaboration also works
@@ -147,19 +170,24 @@ All estate repositories live under https://github.com/Frozen-In-Flames
 Zero-dependency static client, modular: `js/core.js` (pure logic shared
 by browser and tests), `js/plugins.js` (insert registry and chain
 builder), `js/engine.js` (graph, buses, sends, automation, instruments,
-warp, audio-thread metering), `js/social.js` (cloud client, rooms, peer
-link), `js/ui.js` (reactive interface), `js/tts.js` (voice model
+warp, audio-thread metering), `js/fif-cloud.js` (versioned cloud client), `js/social.js`
+(cloud integration, rooms, peer link), `js/ui.js` (reactive interface), `js/tts.js` (voice model
 loader), `js/app.js` (studio), `js/worklet.js` (audio thread processor).
-Server: `server/server.js`. Served from the repository root with
+Server: `server/server.js`, `server/store.js`,
+`server/migrations/`, `scripts/migrate.js`. Contract: `API.md`.
+Attribution: `NOTICE`. Status tracking: `ROADMAP.md`. Served from the repository root with
 `.nojekyll`. Continuous integration runs syntax checks, the full test
 suite, and a brand scan on every push.
 
-Tests: `npm test` — 22 unit tests (project model, history, automation,
+Tests: `npm test` — 27 unit tests (project model, history, automation,
 routing, comping, latency, warp, patterns and playlist, piano tools,
 plugin registry, distribution package, migration, royalties, provenance,
-MIDI bytes, share round-trip, analysis, beatbox mapping) plus 13 server
-integration tests against the real server (accounts, projects, audio by
-hash, feed, likes, comments, collaboration relay, distribution intake).
+MIDI bytes, share round-trip, analysis, beatbox mapping) plus 47 server
+integration tests against the real server (migrations, handle accounts
+and sessions, project versions, content-addressed blobs, provenance
+verification, feed search and artist filter, plays, likes, comments,
+song page, profiles and follows, royalty ledger and withdrawal refusal,
+collaboration ops and signaling, video, origin allowlist, legacy routes).
 
 ## License
 

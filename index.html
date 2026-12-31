@@ -74,6 +74,7 @@
         <button class="btn small" data-add="drums">+ Drums</button>
         <button class="btn small" data-add="bass">+ Bass</button>
         <button class="btn small" data-add="keys">+ Keys</button>
+        <button class="btn small" data-add="marxophone">+ Marxophone</button>
         <button class="btn small" data-add="audio">+ Audio</button>
         <button class="btn small" data-add="tts">+ Aries TTS</button>
       </div>
@@ -118,6 +119,7 @@
     <div class="tab-page" id="tab-piano">
       <p class="hint">Selected bass or keys track. Tap a cell to place a note; tap again to remove. Ghost notes from other tracks show faint. Slide mode glides to the next note you tap. Chord stamp writes a full chord from the scale.</p>
       <div class="row wrap">
+        <label>Tuning <select id="tuningSel" aria-label="Microtonal tuning"></select></label>
         <label>Velocity <input id="noteVelocity" type="range" min="0.1" max="1" step="0.05" value="0.85" aria-label="Note velocity"></label>
         <label class="check"><input id="slideMode" type="checkbox"> Slide to next note</label>
         <label>Chord
@@ -216,6 +218,7 @@
           <select id="ttsBars"><option value="0">Natural length</option><option value="1">1 bar</option><option value="2" selected>2 bars</option><option value="4">4 bars</option></select>
         </label>
         <label>Start bar <input id="ttsStartBar" type="number" min="1" max="4" value="1"></label>
+        <label>Emotion (speaking pace) <select id="ttsEmotion" aria-label="TTS emotion"></select></label>
         <label>Speed <input id="ttsSpeed" type="range" min="0.7" max="1.4" step="0.05" value="1"></label>
         <button id="btnTtsRender" class="btn primary">Render into tracks</button>
       </div>
@@ -312,12 +315,48 @@
           <div id="splitRows"></div>
           <button id="btnAddSplit" class="btn small ghost">+ Split</button>
           <div id="royaltyOut" class="status"></div>
+          <p class="hint">Service share is 15 percent. No recoupment, no debt, balance never negative. Connected to your server, this dashboard reads the real ledger; withdrawals record in the ledger and never claim money was sent.</p>
+          <div class="row wrap">
+            <button id="btnRoyaltyLedger" class="btn small">Load server ledger</button>
+            <label>Report gross $ <input id="earnGross" type="number" min="0" step="0.01" value="0"></label>
+            <button id="btnReportEarn" class="btn small ghost">Report earnings</button>
+            <label>Withdraw $ <input id="withdrawAmt" type="number" min="0" step="0.01" value="0"></label>
+            <button id="btnWithdraw" class="btn small ghost">Record withdrawal</button>
+          </div>
+          <div id="ledgerOut" class="status"></div>
         </div>
       </div>
     </div>
 
     <div class="tab-page" id="tab-feed">
-      <p class="hint">Songs you publish appear here with likes and comments. In local mode this feed lives on your device. Connect your server in the Cloud tab and publishing, likes, and comments go public through your own backend.</p>
+      <p class="hint">Guests listen free. Publishing, likes, comments, and cloud saves need an account on your server. In local mode this feed lives on your device.</p>
+      <div class="row wrap">
+        <label>Search <input id="feedSearch" placeholder="title or artist" aria-label="Search feed"></label>
+        <label>Artist <input id="feedArtist" placeholder="@handle" aria-label="Filter by artist"></label>
+        <button id="btnFeedSearch" class="btn small primary">Search</button>
+        <button id="btnFeedClear" class="btn small ghost">Clear</button>
+      </div>
+      <div id="songView" hidden>
+        <h3 id="songTitle"></h3>
+        <p class="meta" id="songMeta"></p>
+        <canvas id="songCanvas" width="640" height="260" aria-label="Song visualizer"></canvas>
+        <audio id="songPlayer" controls style="width:100%"></audio>
+        <div class="row wrap">
+          <button id="btnSongClose" class="btn small ghost">Back to feed</button>
+          <a id="songPageLink" class="btn small" target="_blank" rel="noopener" hidden>Open public song page</a>
+          <button id="btnSongArtist" class="btn small ghost">Artist profile</button>
+        </div>
+        <div id="songComments"></div>
+      </div>
+      <div id="profileView" hidden>
+        <h3 id="profileTitle"></h3>
+        <p class="meta" id="profileMeta"></p>
+        <div class="row wrap">
+          <button id="btnFollow" class="btn small primary">Follow</button>
+          <button id="btnProfileClose" class="btn small ghost">Back to feed</button>
+        </div>
+        <div id="profileSongs"></div>
+      </div>
       <div id="feedList"></div>
     </div>
 
@@ -335,9 +374,10 @@
         </div>
         <div class="card">
           <h3>Account</h3>
-          <label>Name <input id="acctName" aria-label="Account name"></label>
-          <label>Email <input id="acctEmail" type="email" aria-label="Account email"></label>
-          <label>Password <input id="acctPassword" type="password" aria-label="Account password"></label>
+          <label>Display name <input id="acctName" aria-label="Display name"></label>
+          <label>Handle <input id="acctEmail" placeholder="@yourhandle" aria-label="Account handle"></label>
+          <label>Passphrase <input id="acctPassword" type="password" aria-label="Account passphrase"></label>
+          <p class="hint">Handle and passphrase accounts. The public feed never needs private sign-in; guests listen, artists publish.</p>
           <div class="row wrap">
             <button id="btnRegister" class="btn primary">Create account</button>
             <button id="btnLogin" class="btn">Sign in</button>
@@ -420,6 +460,7 @@
 <script src="js/core.js"></script>
 <script src="js/plugins.js"></script>
 <script src="js/engine.js"></script>
+<script src="js/fif-cloud.js"></script>
 <script src="js/social.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/tts.js"></script>

@@ -1,0 +1,163 @@
+Frozen In Flames: Ignition
+Copyright 2026 Aries Drake Hilton (Frozen In Flames),
+Lucid Triangulation Records.
+
+This product is assembled from the author's own estate of tools.
+This file is the per-repository license attribution for every estate
+repository whose code, design, or method is incorporated into, or
+planned for, Ignition. It does not modify the license of any
+repository; where this file and a repository license differ, the
+repository license governs that repository's material.
+
+The code of Ignition itself is licensed under the Apache License,
+Version 2.0. A copy of that license is in the LICENSE file at the
+root of this repository. Songs you make in the studio are yours.
+
+----------------------------------------------------------------------
+Apache License, Version 2.0
+----------------------------------------------------------------------
+
+The following estate repositories are licensed under the Apache
+License, Version 2.0, and material from them is incorporated into
+Ignition under that license. Copyright in each repository is held by
+Aries Drake Hilton (Frozen In Flames) unless that repository states
+otherwise.
+
+  frozen-in-flames-studio
+    The browser studio surface: multitrack session, sequencer,
+    piano roll, mixer, patterns, playlist, and session scenes.
+
+  fif-channel-strip
+    The Vocal Nine nine-stage vocal chain and its presets.
+
+  collaborative-midi
+    Live co-editing of musical data and musical file import and
+    export. Musical data interchange is described generically in
+    this product; the repository name is the author's own.
+
+  frozen-in-flames-plugin
+    Saturation and freeze sustain processing.
+
+  fif-ears
+    Measured mix analysis: peak, level, crest, and low-energy
+    measurement with suggestions derived from measured values.
+
+  varitheory
+    Music theory and chord progression generation in key and mode.
+
+  music-distribution-service
+    Percentage royalty splits paid from the first dollar, with no
+    recoupment and no debt, and the distribution delivery package.
+
+  provenance-ledger
+    The hash-chained proof-of-origin ledger.
+
+  frozen-in-flames-kindling
+    The publish packet that carries provenance with a song.
+
+  reactor
+    The audio-reactive visualizer.
+
+  audio-ingestion-pipeline
+    Catalog and audio intake concepts.
+
+  spoken-song-studio
+    Spoken and sung lyric studio concepts incorporated into the
+    lyric and voice tracks.
+
+  aries-voice-tts
+    The browser synthesis code for the author's voice. The code is
+    Apache-2.0; the voice model, voice corpus, and recordings are
+    not. See "Voice model and corpus" below.
+
+For each repository above: you may obtain a copy of the Apache
+License, Version 2.0, in the LICENSE file of this repository and in
+the source repository. Unless required by applicable law or agreed
+to in writing, material from these repositories is distributed on an
+"AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either
+express or implied. See the Apache License, Version 2.0, for the
+specific language governing permissions and limitations.
+
+----------------------------------------------------------------------
+MIT License
+----------------------------------------------------------------------
+
+  beatboxing-to-midi
+    Beatbox onset detection, band-energy classification, and
+    quantization into a drum pattern. Licensed under the MIT
+    License. Copyright Aries Drake Hilton (Frozen In Flames).
+
+    Permission is hereby granted, free of charge, to any person
+    obtaining a copy of this software and associated documentation
+    files, to deal in the software without restriction, including
+    without limitation the rights to use, copy, modify, merge,
+    publish, distribute, sublicense, and/or sell copies of the
+    software, and to permit persons to whom the software is
+    furnished to do so, subject to the following conditions: the
+    above copyright notice and this permission notice shall be
+    included in all copies or substantial portions of the software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+    EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+    OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND
+    NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+    HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY,
+    WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+    FROM, OUT OF, OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+    OTHER DEALINGS IN THE SOFTWARE.
+
+----------------------------------------------------------------------
+Author permission
+----------------------------------------------------------------------
+
+The following estate repositories are incorporated, or reserved for
+future incorporation, by permission of the author. No license to
+these repositories is granted by this file beyond the use already
+made of them inside Ignition; consult each repository, or the
+author, for its terms.
+
+  midi-vocal-trainer
+    Pitch display, nearest-note and cents measurement, and vocal
+    doubling concepts, incorporated by author permission.
+
+  text-to-midi
+    Prompt-to-pattern starter concepts, incorporated by author
+    permission.
+
+  midi-tts
+    Reserved for future incorporation by author permission. No
+    material from this repository is included in Ignition yet, and
+    this notice grants no rights in it.
+
+----------------------------------------------------------------------
+Not included
+----------------------------------------------------------------------
+
+  wave-grid-native
+    Not included in Ignition. That repository is copyleft-licensed,
+    and none of its code is copied into this product. Where Ignition
+    needs the same capability in the browser, it uses the browser
+    counterpart that already lives in the frozen-in-flames-studio
+    repository, under that repository's Apache-2.0 license.
+
+----------------------------------------------------------------------
+Voice model and corpus
+----------------------------------------------------------------------
+
+Aries Hilton's voice model, voice corpus, and recordings remain his
+property, all rights reserved, per the aries-voice-tts publication.
+The Apache-2.0 license on the synthesis code does not license the
+voice itself: it does not grant any right to clone, imitate, train
+on, redistribute, or commercially use his voice, likeness, corpus,
+or recordings. Synthesis in Ignition runs on the user's device, and
+lyric text does not leave the device for synthesis.
+
+----------------------------------------------------------------------
+Trademarks and names
+----------------------------------------------------------------------
+
+"Frozen In Flames", "Ignition", "Vocal Nine", and "Lucid
+Triangulation Records" are names of the author and his label. The
+licenses above do not grant permission to use those names except as
+required for reasonable and customary use in describing the origin
+of the work and reproducing the contents of this NOTICE file.

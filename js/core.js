@@ -47,7 +47,7 @@
     const t = {
       id: uid('trk'), type, name,
       volume: 0.8, pan: 0, mute: false, solo: false,
-      color: { drums: '#ff7847', bass: '#47c2ff', keys: '#b78bff', audio: '#5ee0a0', tts: '#ffd166' }[type] || '#cccccc',
+      color: { drums: '#ff7847', bass: '#47c2ff', keys: '#b78bff', marxophone: '#ff9de2', audio: '#5ee0a0', tts: '#ffd166' }[type] || '#cccccc',
       fx: defaultFx(),
       busId: 'master',
       sends: { reverb: 0, delay: 0 },
@@ -59,7 +59,7 @@
       t.pattern = {};
       for (const v of DRUM_VOICES) t.pattern[v] = emptySteps(4);
     }
-    if (type === 'bass' || type === 'keys') t.notes = []; // {step, midi, len, vel}
+    if (type === 'bass' || type === 'keys' || type === 'marxophone') { t.notes = []; t.tuning = 'edo12'; t.cents = 0; } // {step, midi, len, vel}
     if (type === 'audio' || type === 'tts') t.clips = []; // {id,name,startStep,rate,blobKey,duration}
     return t;
   }
@@ -100,10 +100,14 @@
     const bass = makeTrack('bass', '808 Bass');
     const keys = makeTrack('keys', 'Keys');
     const vocal = makeTrack('audio', 'Vocal');
+    const marxo = makeTrack('marxophone', 'Marxophone');
+    marxo.notes = [0, 8, 16, 24, 32, 40, 48, 56].map((step, i) => ({
+      step, midi: 62 + [0, 3, 7, 10, 7, 3, 0, -2][i], len: 6, vel: 0.7,
+    }));
     applyGenrePattern(p, drums, bass, keys, 'rage trap', 7);
     drums.busId = 'bus-drums'; bass.busId = 'bus-drums';
     vocal.busId = 'bus-vocal'; vocal.sends = { reverb: 0.25, delay: 0.1 };
-    p.tracks = [drums, bass, keys, vocal];
+    p.tracks = [drums, bass, keys, marxo, vocal];
     const pat = snapshotPattern(p, 'Pattern A');
     p.patterns = [pat];
     p.activePatternId = pat.id;
@@ -579,6 +583,9 @@
     delay: { label: 'Delay', params: { amount: 0.25, time: 0.375 } },
     reverb: { label: 'Reverb', params: { amount: 0.3 } },
     freeze: { label: 'Freeze Sustain', params: { amount: 0.35 } },
+    flame: { label: 'Flame Saturation', params: { heat: 0.4, model: 0 } },
+    spectralFreeze: { label: 'Spectral Freeze', params: { amount: 0.5, freeze: 1 } },
+    pitch: { label: 'Pitch Correction + Doubling', params: { amount: 0.6, double: 0.35, target: 60 } },
   };
   function makePlugin(type) {
     const def = PLUGIN_TYPES[type];
@@ -611,6 +618,106 @@
     };
   }
 
+
+  // ---- Flame saturation curves (four models) ------------------------------
+  const FLAME_MODELS = ['ember', 'blaze', 'inferno', 'cinder'];
+  function flameShape(model, x, bias) {
+    const b = bias == null ? 0.12 : bias;
+    const name = typeof model === 'number' ? FLAME_MODELS[clamp(model | 0, 0, 3)] : model;
+    if (name === 'blaze') { const a = Math.abs(x); return x / Math.cbrt(1 + a * a * a); }
+    if (name === 'inferno') return Math.sin(x);
+    if (name === 'cinder') { const t = Math.tanh(1.5 * x); return 0.55 * t + 0.75 * Math.abs(t); }
+    return Math.tanh(x + b) - Math.tanh(b);
+  }
+  function flameCurve(model, heat) {
+    const curve = new Float32Array(512);
+    const drive = 1 + clamp(heat || 0, 0, 1) * 8;
+    for (let i = 0; i < 512; i++) {
+      const x = i / 256 - 1;
+      const shaped = flameShape(model, x * drive);
+      curve[i] = clamp(x * (1 - (heat || 0)) + shaped * (heat || 0), -1, 1);
+    }
+    return curve;
+  }
+
+  // ---- Microtonal tunings --------------------------------------------------
+  const TUNINGS = {
+    edo12: '12-EDO (standard)', edo19: '19-EDO', edo24: '24-EDO (quarter-tone)',
+    edo31: '31-EDO', just: 'Just intonation (5-limit)', pythagorean: 'Pythagorean',
+  };
+  const JUST_RATIOS = [1, 16/15, 9/8, 6/5, 5/4, 4/3, 45/32, 3/2, 8/5, 5/3, 9/5, 15/8];
+  const PYTH_RATIOS = [1, 256/243, 9/8, 32/27, 81/64, 4/3, 729/512, 3/2, 128/81, 27/16, 16/9, 243/128];
+  const C4_HZ = 440 * Math.pow(2, -9 / 12);
+  function freqForNote(midi, system, cents) {
+    const m = Math.round(midi);
+    let f;
+    if (system === 'edo19') f = C4_HZ * Math.pow(2, Math.round((m - 60) * 19 / 12) / 19);
+    else if (system === 'edo24') f = C4_HZ * Math.pow(2, (m - 60) * 2 / 24);
+    else if (system === 'edo31') f = C4_HZ * Math.pow(2, Math.round((m - 60) * 31 / 12) / 31);
+    else if (system === 'just' || system === 'pythagorean') {
+      const ratios = system === 'just' ? JUST_RATIOS : PYTH_RATIOS;
+      const idx = ((m - 60) % 12 + 12) % 12;
+      f = C4_HZ * ratios[idx] * Math.pow(2, Math.floor((m - 60) / 12));
+    } else f = midiToFreq(m);
+    return cents ? f * Math.pow(2, cents / 1200) : f;
+  }
+  function tubeCurve(points, drive) {
+    const n = points || 1024, k = drive == null ? 2.5 : drive;
+    const curve = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const x = i / (n - 1) * 2 - 1; curve[i] = (1 + k) * x / (1 + k * Math.abs(x)); }
+    return curve;
+  }
+  function bounceVelocity(count) { return 0.75 + 0.15 * Math.sin(count * 0.8); }
+
+  // ---- Service-share royalty ledger math (cents, exact) --------------------
+  const SERVICE_RATE_BPS = 1500; // 15 percent service share
+  function serviceSplitCents(grossCents, rateBps) {
+    const rate = rateBps == null ? SERVICE_RATE_BPS : rateBps;
+    if (!Number.isInteger(grossCents) || grossCents < 0) throw new Error('gross earnings cannot be negative');
+    if (!Number.isInteger(rate) || rate < 1000 || rate > 2000) throw new Error('service rate outside the founding band (10 to 20 percent)');
+    const poolCents = Math.floor((grossCents * rate + 5000) / 10000);
+    return { grossCents, poolCents, artistCents: grossCents - poolCents, recoupmentCents: 0, debtCents: 0 };
+  }
+  function ledgerBalance(earnings, withdrawals) {
+    const earned = (earnings || []).reduce((a, e) => a + (e.artistCents || e.artist_cents || 0), 0);
+    const drawn = (withdrawals || []).reduce((a, w) => a + (w.amountCents || w.amount_cents || 0), 0);
+    return Math.max(0, earned - drawn);
+  }
+  function withdrawalAllowed(balanceCents, amountCents) {
+    return Number.isInteger(amountCents) && amountCents > 0 && amountCents <= balanceCents;
+  }
+  function formatCents(cents) {
+    const sign = cents < 0 ? '-' : '';
+    const abs = Math.abs(Math.trunc(cents));
+    return sign + '$' + Math.floor(abs / 100) + '.' + String(abs % 100).padStart(2, '0');
+  }
+
+  // ---- TTS emotion: speaking-speed mapping, labeled honestly ---------------
+  const TTS_EMOTIONS = {
+    neutral: { label: 'Neutral', speed: 1.0 }, warm: { label: 'Warm', speed: 0.94 },
+    firm: { label: 'Firm', speed: 1.04 }, excited: { label: 'Excited', speed: 1.14 },
+    whisper: { label: 'Whisper pace', speed: 0.88 }, angry: { label: 'Angry pace', speed: 1.1 },
+  };
+  function emotionSpeed(emotion, baseSpeed) {
+    const e = TTS_EMOTIONS[emotion] || TTS_EMOTIONS.neutral;
+    return clamp((baseSpeed || 1) * e.speed, 0.5, 1.8);
+  }
+
+  // ---- Feed search / artist filter -----------------------------------------
+  function songSearchText(song) {
+    return [song.title, song.author, song.handle, song.key, song.mode]
+      .filter(Boolean).join(' ').toLowerCase();
+  }
+  function filterFeed(feed, query, artist) {
+    const q = String(query || '').trim().toLowerCase();
+    const a = String(artist || '').trim().toLowerCase().replace(/^@/, '');
+    return (feed || []).filter((song) => {
+      if (a && String(song.handle || song.author || '').toLowerCase().replace(/^@/, '') !== a) return false;
+      if (q && !songSearchText(song).includes(q)) return false;
+      return true;
+    });
+  }
+
   // ---- Migration -----------------------------------------------------------
   function normalizeProject(p) {
     p.version = 2;
@@ -629,6 +736,7 @@
       t.automation = t.automation || { volume: [], pan: [], saturation: [], reverb: [] };
       t.plugins = t.plugins || [];
       t.takes = t.takes || [];
+      if (t.type === 'marxophone' || t.notes) { t.tuning = t.tuning || 'edo12'; t.cents = t.cents || 0; }
       t.fx = Object.assign(defaultFx(), t.fx || {});
     }
     if (!p.patterns.length && p.tracks && p.tracks.length) {
@@ -658,6 +766,9 @@
     snapshotPattern, applyPattern, resizePatternData, patternAtBar, patternStepData,
     ghostNotes, chordNotes, stampChord, setNoteVelocity, addSlideNote,
     PLUGIN_TYPES, makePlugin, movePlugin,
+    FLAME_MODELS, flameShape, flameCurve, TUNINGS, freqForNote, tubeCurve, bounceVelocity,
+    SERVICE_RATE_BPS, serviceSplitCents, ledgerBalance, withdrawalAllowed, formatCents,
+    TTS_EMOTIONS, emotionSpeed, songSearchText, filterFeed,
     distributionPackage, normalizeProject,
   };
 });

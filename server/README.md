@@ -32,6 +32,12 @@ and distribution package intake.
 
 ## Data
 
-Everything lives under `IGNITION_DATA`: `db.json`, `audio/` by hash,
-`packages/` by intake id. Back up that directory and you own the
-whole backend. No third-party service holds the catalog.
+Default embedded store mirrors the SQL schema in `migrations/`
+(001, 002, 003; twenty-one tables) in `IGNITION_DATA/db.json`, with
+`audio/` and `video/` blobs by hash and `packages/` by intake id.
+Set `DATABASE_URL` and install an SQL driver package to run against an
+external SQL database; `node scripts/migrate.js` applies the migrations.
+Back up the data directory or the database and you own the whole
+backend. No third-party service holds the catalog. Hosted cloud, store
+delivery, and payouts need the artist's own hosting, distributor, and
+payment credentials; this server never fakes those steps.

@@ -13,7 +13,7 @@ jobs:
           node-version: 20
       - name: Syntax check
         run: |
-          for f in js/*.js server/server.js scripts/brand-scan.js tests/*.js; do node --check "$f"; done
+          for f in js/*.js server/*.js scripts/*.js tests/*.js; do node --check "$f"; done
       - name: Unit and server tests
         run: npm test
       - name: Brand scan

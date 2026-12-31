@@ -158,7 +158,7 @@
   }
 
   function playNote(ctx, dest, track, note, time, stepDur) {
-    const freq = C.midiToFreq(note.midi);
+    const freq = C.freqForNote(note.midi, track.tuning || 'edo12', track.cents || 0);
     const dur = Math.max(0.08, note.len * stepDur);
     const g = ctx.createGain();
     const peak = (note.vel || 0.8) * (track.type === 'bass' ? 0.9 : 0.4);
@@ -167,7 +167,7 @@
     g.gain.setTargetAtTime(peak * 0.55, time + 0.01, dur / 3);
     g.gain.setTargetAtTime(0, time + dur - 0.03, 0.03);
     g.connect(dest);
-    const slide = note.slideTo != null ? C.midiToFreq(note.slideTo) : null;
+    const slide = note.slideTo != null ? C.freqForNote(note.slideTo, track.tuning || 'edo12', track.cents || 0) : null;
     if (track.type === 'bass') {
       const o = ctx.createOscillator(); o.type = 'sine';
       o.frequency.setValueAtTime(freq * 1.6, time);
@@ -175,6 +175,31 @@
       if (slide) o.frequency.exponentialRampToValueAtTime(slide, time + dur);
       const sat = ctx.createWaveShaper(); sat.curve = P.saturationCurve(0.12);
       o.connect(sat); sat.connect(g); o.start(time); o.stop(time + dur + 0.2);
+    } else if (track.type === 'marxophone') {
+      // Hammer-strike additive voice: saw at f, triangle shimmer at
+      // 2.001f, sine chime at 3.98f, bandpassed noise hammer transient,
+      // body lowpass sweeping down over the decay, tube waveshaper.
+      const body = ctx.createBiquadFilter(); body.type = 'lowpass';
+      body.frequency.setValueAtTime(Math.min(12000, 6 * freq), time);
+      body.frequency.exponentialRampToValueAtTime(Math.max(300, 1.5 * freq), time + Math.max(dur, 0.7));
+      const tube = ctx.createWaveShaper(); tube.curve = C.tubeCurve(1024, 2.5);
+      body.connect(tube); tube.connect(g);
+      const partials = [['sawtooth', 1, 0.7], ['triangle', 2.001, 0.35], ['sine', 3.98, 0.22]];
+      for (const [type, mult, amp] of partials) {
+        const o = ctx.createOscillator(); o.type = type;
+        o.frequency.setValueAtTime(freq * mult, time);
+        if (slide) o.frequency.exponentialRampToValueAtTime(slide * mult, time + dur);
+        const og = ctx.createGain(); og.gain.value = amp;
+        o.connect(og); og.connect(body); o.start(time); o.stop(time + dur + 0.4);
+      }
+      const nLen = Math.floor(ctx.sampleRate * 0.015);
+      const nBuf = ctx.createBuffer(1, nLen, ctx.sampleRate);
+      const nd = nBuf.getChannelData(0);
+      for (let i = 0; i < nLen; i++) nd[i] = (Math.random() * 2 - 1) * (1 - i / nLen);
+      const noise = ctx.createBufferSource(); noise.buffer = nBuf;
+      const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 3200; bp.Q.value = 3;
+      const ng = ctx.createGain(); ng.gain.value = 0.5;
+      noise.connect(bp); bp.connect(ng); ng.connect(body); noise.start(time);
     } else {
       for (const detune of [-6, 0, 6]) {
         const o = ctx.createOscillator(); o.type = 'triangle';
@@ -212,12 +237,14 @@
     return out;
   }
 
+  let workletReady = false;
   // ---- Audio-thread metering with honest fallback --------------------------
   async function initWorklet(ctx, onMeter) {
     if (!ctx.audioWorklet) return { ok: false, reason: 'audio thread processors unavailable in this browser' };
     try {
       await ctx.audioWorklet.addModule('js/worklet.js');
       const node = new AudioWorkletNode(ctx, 'fif-meter-saturator');
+      workletReady = true;
       node.port.onmessage = (e) => { if (e.data.type === 'meter') onMeter(e.data); };
       return { ok: true, node };
     } catch (e) {
@@ -225,8 +252,20 @@
     }
   }
 
+  // Pitch correction + doubling node factory (audio thread). Returns null
+  // when the processor module has not loaded; callers label the fallback.
+  function pitchNode(ctx, params) {
+    if (!workletReady || typeof AudioWorkletNode === 'undefined') return null;
+    try {
+      const node = new AudioWorkletNode(ctx, 'fif-pitch-doubler', { numberOfOutputs: 1, outputChannelCount: [2] });
+      node.port.postMessage({ type: 'set_config', amount: params.amount, double: params.double, target: params.target });
+      return node;
+    } catch (e) { return null; }
+  }
+
   root.FIFEngine = {
     impulseResponse, buildVocalNine, buildGraph, applyAutomation,
-    playDrum, playNote, warpBuffer, initWorklet,
+    playDrum, playNote, warpBuffer, initWorklet, pitchNode,
+    markWorkletReady() { workletReady = true; },
   };
 })(typeof self !== 'undefined' ? self : this);

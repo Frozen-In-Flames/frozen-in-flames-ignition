@@ -5,9 +5,10 @@ const C = require('../js/core.js');
 let passed = 0;
 function test(name, fn) { fn(); passed++; console.log('ok -', name); }
 
-test('starter project has drums/bass/keys/vocal and a pattern', () => {
+test('starter project has drums/bass/keys/marxophone/vocal and a pattern', () => {
   const p = C.starterProject();
-  assert.strictEqual(p.tracks.length, 4);
+  assert.strictEqual(p.tracks.length, 5);
+  assert.ok(p.tracks.some((t) => t.type === 'marxophone' && t.notes.length > 0));
   assert.ok(p.tracks[0].pattern.kick.some((v) => v > 0));
   assert.ok(p.tracks[1].notes.length > 0);
 });
@@ -69,7 +70,7 @@ test('share link round-trips project', () => {
   p.title = 'Frozen Test — Ünïcode';
   const decoded = C.shareDecode(C.shareEncode(p));
   assert.strictEqual(decoded.title, p.title);
-  assert.strictEqual(decoded.tracks.length, 4);
+  assert.strictEqual(decoded.tracks.length, 5);
 });
 
 test('analysis measures peak/RMS and suggests from values', () => {
@@ -210,6 +211,73 @@ test('normalize migrates phase 1 projects', () => {
   assert.strictEqual(p.tracks[0].busId, 'master');
   assert.ok(Array.isArray(p.tracks[0].automation.volume));
   assert.strictEqual(p.patterns.length, 1);
+});
+
+
+// ---- Phase 3 ----
+test('flame saturation curves: four models, bounded', () => {
+  for (const model of C.FLAME_MODELS) {
+    for (const x of [-2, -0.5, 0, 0.5, 2]) {
+      const y = C.flameShape(model, x);
+      assert.ok(Number.isFinite(y), model + ' finite');
+    }
+    assert.ok(Math.abs(C.flameShape(model, 0)) < 0.2, model + ' near zero at zero');
+  }
+  const curve = C.flameCurve('inferno', 0.6);
+  assert.strictEqual(curve.length, 512);
+  assert.ok(Math.max(...curve) <= 1 && Math.min(...curve) >= -1);
+  const plug = C.makePlugin('flame');
+  assert.strictEqual(plug.params.model, 0);
+  assert.ok(C.makePlugin('spectralFreeze'));
+  assert.ok(C.makePlugin('pitch'));
+});
+
+test('microtonal tunings', () => {
+  assert.ok(Math.abs(C.freqForNote(69, 'edo12') - 440) < 1e-6);
+  assert.ok(Math.abs(C.freqForNote(69, 'edo24') - 440) < 1e-6);
+  // Just major third above C4 is 5/4, flatter than equal temperament.
+  const justE = C.freqForNote(64, 'just');
+  const edoE = C.freqForNote(64, 'edo12');
+  assert.ok(justE < edoE);
+  assert.ok(Math.abs(C.freqForNote(69, 'edo12', 100) / 440 - Math.pow(2, 1 / 12)) < 1e-9);
+  assert.ok(C.TUNINGS.edo31);
+  const tube = C.tubeCurve(64, 2.5);
+  assert.ok(tube[0] >= -1 && tube[63] <= 1 && tube[32] > tube[31]);
+  assert.ok(Math.abs(C.bounceVelocity(0) - 0.75) < 1e-9);
+});
+
+test('service-share ledger math: 15 percent, refusal, never negative', () => {
+  const split = C.serviceSplitCents(10000);
+  assert.strictEqual(split.poolCents, 1500);
+  assert.strictEqual(split.artistCents, 8500);
+  assert.strictEqual(split.recoupmentCents, 0);
+  assert.strictEqual(split.debtCents, 0);
+  assert.throws(() => C.serviceSplitCents(-5));
+  assert.throws(() => C.serviceSplitCents(1000, 500));
+  const balance = C.ledgerBalance([{ artistCents: 8500 }], [{ amountCents: 2000 }]);
+  assert.strictEqual(balance, 6500);
+  assert.ok(C.withdrawalAllowed(balance, 6500));
+  assert.ok(!C.withdrawalAllowed(balance, 6501));
+  assert.strictEqual(C.ledgerBalance([], [{ amountCents: 999 }]), 0);
+  assert.strictEqual(C.formatCents(12345), '$123.45');
+});
+
+test('tts emotion maps to speaking pace only', () => {
+  assert.strictEqual(C.emotionSpeed('neutral', 1), 1);
+  assert.ok(C.emotionSpeed('excited', 1) > 1);
+  assert.ok(C.emotionSpeed('whisper', 1) < 1);
+  assert.strictEqual(C.emotionSpeed('unknown', 1), 1);
+});
+
+test('feed search and artist filter', () => {
+  const feed = [
+    { title: 'Gate Open', author: 'Aries Hilton', handle: 'aries', key: 'D', mode: 'minor' },
+    { title: 'Frozen River', author: 'Other Artist', handle: 'other', key: 'C', mode: 'major' },
+  ];
+  assert.strictEqual(C.filterFeed(feed, 'gate', '').length, 1);
+  assert.strictEqual(C.filterFeed(feed, '', '@aries').length, 1);
+  assert.strictEqual(C.filterFeed(feed, 'frozen', 'aries').length, 0);
+  assert.strictEqual(C.filterFeed(feed, '', '').length, 2);
 });
 
 console.log('\n' + passed + ' tests passed');

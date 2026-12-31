@@ -24,49 +24,63 @@
     return data;
   }
 
-  async function register(email, password, name) {
-    const data = await api('/api/register', { method: 'POST', body: JSON.stringify({ email, password, name }) });
-    const cfg = config(); cfg.token = data.token; cfg.name = data.name; cfg.email = email; saveConfig(cfg);
+  // Handle + passphrase accounts over the versioned API. The fif-cloud
+  // client carries the bearer token; guests listen, accounts publish.
+  function cloud() {
+    if (!endpoint()) throw new Error('No server endpoint configured. Local mode is active.');
+    const c = new root.FIFCloud({ baseUrl: endpoint(), token: token() });
+    return c;
+  }
+  async function register(handle, passphrase, name) {
+    const data = await cloud().signUp(handle, passphrase, name);
+    const cfg = config();
+    cfg.token = data.token; cfg.name = data.user.displayName; cfg.handle = data.user.handle;
+    saveConfig(cfg);
     return data;
   }
-  async function login(email, password) {
-    const data = await api('/api/login', { method: 'POST', body: JSON.stringify({ email, password }) });
-    const cfg = config(); cfg.token = data.token; cfg.name = data.name; cfg.email = email; saveConfig(cfg);
+  async function login(handle, passphrase) {
+    const data = await cloud().signIn(handle, passphrase);
+    const cfg = config();
+    cfg.token = data.token; cfg.name = data.user.displayName; cfg.handle = data.user.handle;
+    saveConfig(cfg);
     return data;
   }
-  function logout() { const cfg = config(); delete cfg.token; saveConfig(cfg); }
+  async function logout() {
+    try { await cloud().signOut(); } catch (e) { /* local sign-out still happens */ }
+    const cfg = config(); delete cfg.token; delete cfg.handle; saveConfig(cfg);
+  }
 
-  async function cloudSaveProject(project) {
-    return api('/api/projects', { method: 'POST', body: JSON.stringify({ project }) });
+  async function cloudSaveProject(project) { return cloud().saveProject(project); }
+  async function cloudListProjects() { return cloud().listProjects(); }
+  async function cloudLoadProject(id) {
+    const data = await cloud().loadProject(id);
+    return { project: data.project, version: data.version, updatedAt: data.updatedAt };
   }
-  async function cloudListProjects() { return api('/api/projects'); }
-  async function cloudLoadProject(id) { return api('/api/projects/' + encodeURIComponent(id)); }
-  async function cloudFeed() { return api('/api/feed'); }
-  async function cloudPublish(item) {
-    return api('/api/feed', { method: 'POST', body: JSON.stringify(item) });
+  async function cloudFeed(query, artist) { return cloud().feed(query, artist); }
+  async function cloudPublishSong(project, wavBlob, splits, packet) {
+    const c = cloud();
+    const uploaded = await c.uploadAudio(wavBlob);
+    return c.publish(project, uploaded.sha256, splits, packet);
   }
-  async function cloudLike(id) { return api('/api/feed/' + id + '/like', { method: 'POST', body: '{}' }); }
-  async function cloudComment(id, text) {
-    return api('/api/feed/' + id + '/comment', { method: 'POST', body: JSON.stringify({ text }) });
-  }
+  async function cloudSong(id) { return cloud().song(id); }
+  async function cloudPlay(id) { return cloud().play(id); }
+  async function cloudLike(id) { return cloud().like(id); }
+  async function cloudComment(id, text) { return cloud().comment(id, text); }
+  async function cloudProfile(handle) { return cloud().profile(handle); }
+  async function cloudFollow(handle, follow) { return cloud().follow(handle, follow); }
+  async function cloudRoyalties() { return cloud().royalties(); }
+  async function cloudReportEarnings(report) { return cloud().reportEarnings(report); }
+  async function cloudWithdraw(amountCents) { return cloud().withdraw(amountCents); }
+  async function cloudUploadVideo(blob) { return cloud().uploadVideo(blob); }
+  async function cloudFlush() { return cloud().flush(); }
   async function distributionIntake(pkg) {
     return api('/api/distribution/intake', { method: 'POST', body: JSON.stringify(pkg) });
   }
 
   // Room relay collaboration over server-sent events.
   function joinRoom(roomId, onOp, onPresence) {
-    if (!endpoint()) throw new Error('Configure a server endpoint to join a room, or use peer link below.');
-    const source = new EventSource(endpoint() + '/api/rooms/' + encodeURIComponent(roomId) + '/events');
-    source.addEventListener('op', (e) => { try { onOp(JSON.parse(e.data)); } catch (err) {} });
-    source.addEventListener('presence', (e) => { try { onPresence(JSON.parse(e.data)); } catch (err) {} });
-    return {
-      send(op) {
-        return api('/api/rooms/' + encodeURIComponent(roomId) + '/ops', {
-          method: 'POST', body: JSON.stringify(op),
-        });
-      },
-      close() { source.close(); },
-    };
+    // Socket relay first, then event stream, then polling (fif-cloud).
+    return cloud().joinRoom(roomId, { onOp, onPresence });
   }
 
   // Peer-to-peer collaboration with copy-paste signaling: no server.
@@ -122,7 +136,9 @@
     config, saveConfig, endpoint, token, isCloud, api,
     register, login, logout,
     cloudSaveProject, cloudListProjects, cloudLoadProject,
-    cloudFeed, cloudPublish, cloudLike, cloudComment,
+    cloud, cloudFeed, cloudPublishSong, cloudSong, cloudPlay, cloudLike, cloudComment,
+    cloudProfile, cloudFollow, cloudRoyalties, cloudReportEarnings, cloudWithdraw,
+    cloudUploadVideo, cloudFlush,
     distributionIntake, joinRoom, peerHost, peerJoin,
   };
 })(typeof self !== 'undefined' ? self : this);

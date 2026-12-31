@@ -95,6 +95,51 @@
         setParam = (k, v) => { if (k === 'amount') wet.gain.value = v * 0.8; };
         break;
       }
+      case 'flame': {
+        const sat = ctx.createWaveShaper();
+        sat.curve = C.flameCurve(p.model || 0, p.heat == null ? 0.4 : p.heat);
+        sat.oversample = '2x';
+        input.connect(sat); sat.connect(output);
+        setParam = (k, v) => {
+          if (k === 'heat') p.heat = v;
+          if (k === 'model') p.model = v;
+          sat.curve = C.flameCurve(p.model || 0, p.heat == null ? 0.4 : p.heat);
+        };
+        break;
+      }
+      case 'spectralFreeze': {
+        // Held-spectrum sustain: a short looped capture smeared through a
+        // feedback comb. It holds the tone of the moment; it is not a full
+        // phase-vocoder freeze, and the UI labels it as such.
+        const dry = ctx.createGain(); input.connect(dry); dry.connect(output);
+        const d = ctx.createDelay(2); d.delayTime.value = 0.093;
+        const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1200; bp.Q.value = 0.4;
+        const fb = ctx.createGain(); fb.gain.value = p.freeze ? 0.94 : 0.6;
+        const wet = ctx.createGain(); wet.gain.value = (p.amount || 0) * 0.85;
+        input.connect(d); d.connect(bp); bp.connect(fb); fb.connect(d); bp.connect(wet); wet.connect(output);
+        setParam = (k, v) => {
+          if (k === 'amount') wet.gain.value = v * 0.85;
+          if (k === 'freeze') fb.gain.value = v ? 0.94 : 0.6;
+        };
+        break;
+      }
+      case 'pitch': {
+        // Pitch correction + doubling runs in the audio-thread processor
+        // when the engine has loaded it; otherwise a doubling delay stands
+        // in and the rack labels the fallback.
+        if (helpers && helpers.pitchNode) {
+          const node = helpers.pitchNode(ctx, p);
+          input.connect(node); node.connect(output);
+          setParam = (k, v) => { if (node.port) node.port.postMessage({ type: 'set_config', [k]: v }); };
+        } else {
+          const dry = ctx.createGain(); input.connect(dry); dry.connect(output);
+          const d = ctx.createDelay(0.1); d.delayTime.value = 0.015;
+          const wet = ctx.createGain(); wet.gain.value = (p.double || 0) * 0.7;
+          input.connect(d); d.connect(wet); wet.connect(output);
+          setParam = (k, v) => { if (k === 'double') wet.gain.value = v * 0.7; };
+        }
+        break;
+      }
       default:
         input.connect(output);
     }

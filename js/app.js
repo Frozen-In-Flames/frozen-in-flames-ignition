@@ -105,7 +105,7 @@
     return audioCtx;
   }
   function helpers() {
-    return { reverbIR, impulseResponse: (s, d) => E.impulseResponse(audioCtx, s, d) };
+    return { reverbIR, impulseResponse: (s, d) => E.impulseResponse(audioCtx, s, d), pitchNode: (ctx, params) => E.pitchNode(ctx, params) };
   }
   function rebuildGraph() {
     if (!audioCtx) return;
@@ -401,7 +401,8 @@
     const grid = $('pianoGrid'); grid.innerHTML = '';
     let track = selectedTrack();
     if (!track.notes) track = project.tracks.find((t) => t.notes);
-    if (!track) { grid.innerHTML = '<p class="hint">Add a bass or keys track.</p>'; return; }
+    if (!track) { grid.innerHTML = '<p class="hint">Add a bass, keys, or marxophone track.</p>'; return; }
+    if ($('tuningSel')) $('tuningSel').value = track.tuning || 'edo12';
     const scale = C.SCALES[project.mode] || C.SCALES.minor;
     const base = track.type === 'bass' ? 36 : 60;
     const rows = [];
@@ -1056,6 +1057,7 @@
     const offlineHelpers = {
       reverbIR: E.impulseResponse(ctx, 2.4, 2.6),
       impulseResponse: (s, d) => E.impulseResponse(ctx, s, d),
+      pitchNode: () => null, // offline render: doubling fallback, labeled in rack
     };
     const offlineGraph = E.buildGraph(ctx, project, master, offlineHelpers);
     for (let step = 0; step < steps; step++) {
@@ -1113,59 +1115,164 @@
   // ---------- Publish / feed / royalties ----------
   function getFeed() { return JSON.parse(localStorage.getItem('fif-feed') || '[]'); }
   function setFeed(feed) { localStorage.setItem('fif-feed', JSON.stringify(feed)); }
+  let feedQuery = '', feedArtist = '';
+  let currentSong = null, currentProfile = null, songVizStop = null;
   async function renderFeed() {
     const box = $('feedList'); box.innerHTML = '';
-    let feed = getFeed();
+    let feed = C.filterFeed(getFeed(), feedQuery, feedArtist);
     let cloud = false;
     if (S.isCloud()) {
-      try { feed = (await S.cloudFeed()).feed; cloud = true; } catch (e) { /* local fallback labeled below */ }
+      try { feed = (await S.cloudFeed(feedQuery, feedArtist)).feed; cloud = true; }
+      catch (e) { /* local fallback labeled below */ }
     }
     const mode = document.createElement('p');
     mode.className = 'hint';
     mode.textContent = cloud
-      ? 'Public feed from your server. Likes and comments are live.'
+      ? 'Public feed from your server. Guests listen; likes and comments need an account.'
       : 'Local feed on this device. Connect your server in the Cloud tab to go public.';
     box.appendChild(mode);
     if (!feed.length) {
       const p = document.createElement('p'); p.className = 'hint';
-      p.textContent = 'Nothing published yet. Publish from the Publish & Own tab and your song lands here.';
+      p.textContent = 'Nothing here yet. Publish from the Publish & Own tab and your song lands here.';
       box.appendChild(p); return;
     }
     feed.forEach((item) => {
       const div = document.createElement('div'); div.className = 'feed-item';
       div.innerHTML = '<h3></h3><p class="meta"></p>';
       div.querySelector('h3').textContent = item.title;
-      div.querySelector('.meta').textContent = item.author + ' · ' + new Date(item.publishedAt).toLocaleString() +
-        ' · provenance ' + item.hash + ' · ' + item.bpm + ' BPM ' + item.key + ' ' + item.mode;
+      const prov = item.provenance ? item.provenance.hash : item.hash;
+      div.querySelector('.meta').textContent =
+        item.author + (item.handle ? ' (@' + item.handle + ')' : '') + ' · ' +
+        new Date(item.publishedAt).toLocaleString() +
+        (prov ? ' · provenance ' + prov : '') +
+        (item.plays != null ? ' · ' + item.plays + ' plays' : '');
+      const open = document.createElement('button');
+      open.className = 'btn small primary'; open.textContent = 'Listen';
+      open.onclick = () => openSong(item, cloud);
+      div.appendChild(open);
+      if (item.handle && cloud) {
+        const prof = document.createElement('button');
+        prof.className = 'btn small ghost'; prof.textContent = '@' + item.handle;
+        prof.onclick = () => openProfile(item.handle);
+        div.appendChild(prof);
+      }
       const like = document.createElement('button');
       like.className = 'btn small ghost';
       like.textContent = '♥ ' + item.likes;
       like.onclick = async () => {
-        if (cloud) { try { await S.cloudLike(item.id); } catch (e) { toast(e.message); } }
-        else { item.likes++; setFeed(feed); }
+        if (cloud) {
+          if (!S.token()) return toast('Sign in to like. Guests listen free.');
+          try { await S.cloudLike(item.id); } catch (e) { toast(e.message); }
+        } else { item.likes++; const all = getFeed(); const row = all.find((x) => x.title === item.title); if (row) row.likes = item.likes; setFeed(all); }
         renderFeed();
       };
       div.appendChild(like);
       for (const c of item.comments || []) {
         const p = document.createElement('p'); p.className = 'comment';
-        p.textContent = c.author + ': ' + c.text;
+        p.textContent = c.author + ': ' + (c.body || c.text);
         div.appendChild(p);
       }
       const row = document.createElement('div'); row.className = 'row';
       const input = document.createElement('input');
-      input.placeholder = 'Add a comment'; input.setAttribute('aria-label', 'Comment');
+      input.placeholder = cloud && !S.token() ? 'Sign in to comment' : 'Add a comment';
+      input.setAttribute('aria-label', 'Comment');
       input.style.flex = '1';
       const send = document.createElement('button'); send.className = 'btn small'; send.textContent = 'Post';
       send.onclick = async () => {
         if (!input.value.trim()) return;
-        if (cloud) { try { await S.cloudComment(item.id, input.value.trim()); } catch (e) { toast(e.message); } }
-        else { item.comments.push({ author: profile.name, text: input.value.trim() }); setFeed(feed); }
+        if (cloud) {
+          if (!S.token()) return toast('Sign in to comment. Guests listen free.');
+          try { await S.cloudComment(item.id, input.value.trim()); } catch (e) { toast(e.message); }
+        } else {
+          const all = getFeed();
+          const row2 = all.find((x) => x.title === item.title);
+          if (row2) { row2.comments = row2.comments || []; row2.comments.push({ author: profile.name, text: input.value.trim() }); setFeed(all); }
+        }
         renderFeed();
       };
       row.append(input, send);
       div.appendChild(row);
       box.appendChild(div);
     });
+  }
+
+  function openSong(item, cloud) {
+    currentSong = item;
+    $('profileView').hidden = true;
+    $('songView').hidden = false;
+    $('songTitle').textContent = item.title;
+    $('songMeta').textContent = item.author + (item.handle ? ' (@' + item.handle + ')' : '') +
+      ' · ' + (item.plays || 0) + ' plays · ' + (item.likes || 0) + ' likes' +
+      (item.provenance ? ' · provenance ' + item.provenance.hash : '');
+    const player = $('songPlayer');
+    const link = $('songPageLink');
+    if (cloud && item.audioSha256) {
+      player.src = S.endpoint() + '/api/v1/blobs/' + item.audioSha256;
+      link.href = S.endpoint() + '/song/' + item.id;
+      link.hidden = false;
+      let counted = false;
+      player.onplay = () => {
+        if (!counted) { counted = true; S.cloudPlay(item.id).catch(() => {}); }
+      };
+    } else {
+      player.removeAttribute('src');
+      link.hidden = true;
+      $('songMeta').textContent += ' · local song: play it from the studio transport';
+    }
+    $('btnSongArtist').style.display = item.handle && cloud ? '' : 'none';
+    const comments = $('songComments');
+    comments.innerHTML = '';
+    for (const c of item.comments || []) {
+      const p = document.createElement('p'); p.className = 'comment';
+      p.textContent = c.author + ': ' + (c.body || c.text);
+      comments.appendChild(p);
+    }
+    drawSongCanvas(item);
+    $('songView').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+  function drawSongCanvas(item) {
+    if (songVizStop) cancelAnimationFrame(songVizStop);
+    const canvas = $('songCanvas');
+    const x = canvas.getContext('2d');
+    const player = $('songPlayer');
+    const seed = item.visualSeed || 7;
+    const draw = (t) => {
+      if ($('songView').hidden) return;
+      const g = x.createLinearGradient(0, 0, 640, 260);
+      g.addColorStop(0, '#0b2a4a'); g.addColorStop(1, '#4a140b');
+      x.fillStyle = g; x.fillRect(0, 0, 640, 260);
+      for (let i = 0; i < 64; i++) {
+        const h = 24 + Math.abs(Math.sin(t / 600 + i + seed)) * 190 * (player.paused ? 0.3 : 1);
+        x.fillStyle = i % 2 ? '#47c2ff' : '#ff7847';
+        x.fillRect(i * 10, 260 - h, 6, h);
+      }
+      songVizStop = requestAnimationFrame(draw);
+    };
+    songVizStop = requestAnimationFrame(draw);
+  }
+  async function openProfile(handle) {
+    try {
+      const data = await S.cloudProfile(handle);
+      currentProfile = data;
+      $('songView').hidden = true;
+      $('profileView').hidden = false;
+      $('profileTitle').textContent = data.profile.displayName + ' (@' + data.profile.handle + ')';
+      $('profileMeta').textContent = (data.profile.bio || '') +
+        ' · ' + data.followers + ' followers · ' + data.following + ' following · ' +
+        data.songs.length + ' songs';
+      $('btnFollow').textContent = data.isFollowing ? 'Unfollow' : 'Follow';
+      const box = $('profileSongs'); box.innerHTML = '';
+      for (const song of data.songs) {
+        const row = document.createElement('div'); row.className = 'row wrap';
+        const label = document.createElement('span');
+        label.textContent = song.title + ' · ' + song.plays + ' plays · ♥ ' + song.likes;
+        const open = document.createElement('button');
+        open.className = 'btn small primary'; open.textContent = 'Listen';
+        open.onclick = () => openSong(song, true);
+        row.append(label, open);
+        box.appendChild(row);
+      }
+    } catch (e) { toast(e.message); }
   }
 
   let splits = [{ name: 'Aries Hilton', pct: 80 }, { name: 'Lucid Triangulation Records', pct: 20 }];
@@ -1221,9 +1328,16 @@
     };
     if (S.isCloud() && S.token()) {
       try {
-        await S.cloudPublish(item);
-        toast('Published to your public feed with provenance ' + packet.hash);
+        toast('Rendering mix and publishing to your server…');
+        const buffer = await renderMixdown();
+        const wav = bufferToWavBlob(buffer);
+        const published = await S.cloudPublishSong(
+          C.serializeProject(project), wav, splits, packet, { duration: buffer.duration });
+        item.id = published.id;
+        item.songUrl = S.endpoint() + published.songUrl;
+        toast('Published. Public song page: ' + item.songUrl);
         renderFeed();
+        openSong(published.song, true);
         return packet;
       } catch (e) { toast('Server publish failed, saved locally: ' + e.message); }
     }
@@ -1270,9 +1384,9 @@
     const cfg = S.config();
     $('cloudEndpoint').value = cfg.endpoint || '';
     $('cloudMode').textContent = S.isCloud()
-      ? 'Connected to ' + S.endpoint() + (S.token() ? ' as ' + (cfg.name || cfg.email || 'signed in') + '.' : '. Sign in to sync, publish publicly, and join rooms.')
+      ? 'Connected to ' + S.endpoint() + (S.token() ? ' as ' + (cfg.handle ? '@' + cfg.handle : cfg.name || 'signed in') + '.' : '. Sign in to sync, publish publicly, and join rooms.')
       : 'Local mode: projects, feed, and profile live on this device. Connect your Ignition server for accounts, sync, public feed, live rooms, and distribution intake. The server ships in this repository and runs anywhere you control.';
-    $('acctStatus').textContent = S.token() ? 'Signed in as ' + (cfg.name || cfg.email) : 'Not signed in.';
+    $('acctStatus').textContent = S.token() ? 'Signed in as ' + (cfg.handle ? '@' + cfg.handle : cfg.name) : 'Not signed in.';
   }
   function bindCloud() {
     $('btnCloudSave').onclick = () => {
@@ -1287,7 +1401,7 @@
         const cfg = S.config();
         cfg.endpoint = $('cloudEndpoint').value.trim().replace(/\/$/, '');
         S.saveConfig(cfg);
-        const health = await S.api('/api/health');
+        const health = await S.cloud().health();
         $('cloudStatus').textContent = 'Server healthy: ' + health.service + ' at ' + health.time;
         renderCloudMode();
       } catch (e) { $('cloudStatus').textContent = 'Server check failed: ' + e.message; }
@@ -1457,7 +1571,7 @@
     $$('[data-add]').forEach((b) => {
       b.onclick = () => {
         const type = b.dataset.add;
-        const names = { drums: 'Drums', bass: 'Bass', keys: 'Keys', audio: 'Audio', tts: 'Aries TTS' };
+        const names = { drums: 'Drums', bass: 'Bass', keys: 'Keys', marxophone: 'Marxophone', audio: 'Audio', tts: 'Aries TTS' };
         mutate(() => {
           const t = C.makeTrack(type, names[type] + ' ' + (project.tracks.length + 1));
           if (type === 'drums') {
@@ -1701,7 +1815,7 @@
       try {
         ensureAudio();
         const result = await window.AriesTTS.synthesize(
-          text, parseFloat($('ttsSpeed').value),
+          text, C.emotionSpeed($('ttsEmotion').value, parseFloat($('ttsSpeed').value)),
           (msg) => { $('ttsStatus').textContent = msg; }
         );
         const samples = result.samples;
@@ -1789,6 +1903,85 @@
       if (!playing) playTransport();
     };
 
+
+    // Feed search, song view, profile, server royalty ledger.
+    $('btnFeedSearch').onclick = () => {
+      feedQuery = $('feedSearch').value.trim();
+      feedArtist = $('feedArtist').value.trim();
+      renderFeed();
+    };
+    $('btnFeedClear').onclick = () => {
+      feedQuery = ''; feedArtist = '';
+      $('feedSearch').value = ''; $('feedArtist').value = '';
+      renderFeed();
+    };
+    $('btnSongClose').onclick = () => { $('songView').hidden = true; $('songPlayer').pause(); };
+    $('btnSongArtist').onclick = () => { if (currentSong && currentSong.handle) openProfile(currentSong.handle); };
+    $('btnProfileClose').onclick = () => { $('profileView').hidden = true; };
+    $('btnFollow').onclick = async () => {
+      if (!currentProfile) return;
+      if (!S.token()) return toast('Sign in to follow. Guests listen free.');
+      try {
+        await S.cloudFollow(currentProfile.profile.handle, !currentProfile.isFollowing);
+        openProfile(currentProfile.profile.handle);
+      } catch (e) { toast(e.message); }
+    };
+    async function renderLedger() {
+      const out = $('ledgerOut');
+      if (!S.isCloud() || !S.token()) {
+        out.textContent = 'Connect your server and sign in to read the royalty ledger. Local split math above still works.';
+        return;
+      }
+      try {
+        const data = await S.cloudRoyalties();
+        out.innerHTML =
+          '<div>Balance <b>' + C.formatCents(data.balanceCents) + '</b> · service share 15% · recoupment $0 · debt $0</div>' +
+          '<div>' + data.releases.length + ' releases · ' + data.earnings.length +
+          ' earnings reports · ' + data.withdrawals.length + ' ledger withdrawals</div>' +
+          data.earnings.slice(-5).map((e) =>
+            '<div>' + e.source + ': gross ' + C.formatCents(e.gross_cents) +
+            ' → artist ' + C.formatCents(e.artist_cents) + '</div>').join('');
+      } catch (e) { out.textContent = e.message; }
+    }
+    $('btnRoyaltyLedger').onclick = renderLedger;
+    $('btnReportEarn').onclick = async () => {
+      if (!S.token()) return toast('Sign in to report earnings.');
+      try {
+        const grossCents = Math.round((parseFloat($('earnGross').value) || 0) * 100);
+        const data = await S.cloudReportEarnings({ grossCents, source: 'manual report' });
+        toast('Earnings recorded: artist share ' + C.formatCents(data.split.artistCents) + ' after 15% service share.');
+        renderLedger();
+      } catch (e) { toast(e.message); }
+    };
+    $('btnWithdraw').onclick = async () => {
+      if (!S.token()) return toast('Sign in to record a withdrawal.');
+      try {
+        const amountCents = Math.round((parseFloat($('withdrawAmt').value) || 0) * 100);
+        const data = await S.cloudWithdraw(amountCents);
+        toast('Ledger withdrawal recorded. Balance ' + C.formatCents(data.balanceCents) + '. No money was sent by this app.');
+        renderLedger();
+      } catch (e) { toast(e.message); }
+    };
+    // Tuning + TTS emotion selectors.
+    const tuningSel = $('tuningSel');
+    for (const [value, label] of Object.entries(C.TUNINGS)) {
+      const opt = document.createElement('option');
+      opt.value = value; opt.textContent = label;
+      tuningSel.appendChild(opt);
+    }
+    tuningSel.onchange = () => {
+      const track = selectedTrack();
+      if (track && track.notes) {
+        mutate(() => { track.tuning = tuningSel.value; });
+        toast(track.name + ' tuning: ' + C.TUNINGS[tuningSel.value]);
+      }
+    };
+    const emotionSel = $('ttsEmotion');
+    for (const [value, def] of Object.entries(C.TTS_EMOTIONS)) {
+      const opt = document.createElement('option');
+      opt.value = value; opt.textContent = def.label;
+      emotionSel.appendChild(opt);
+    }
     $('royaltyGross').oninput = renderRoyalty;
     $('btnAddSplit').onclick = () => { splits.push({ name: 'Collaborator', pct: 0 }); renderSplits(); };
 
