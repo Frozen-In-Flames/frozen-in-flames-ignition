@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Frozen In Flames Studio One — create, collaborate, release, own</title>
+<meta name="description" content="A complete browser music studio by Aries Drake Hilton (Frozen In Flames): multitrack recording, 808 sequencer, piano roll, Vocal Nine chain, Aries TTS lyric tracks, beatbox to drums, prompt starters, provenance publishing, percentage royalties with no recoupment.">
+<link rel="stylesheet" href="css/studio.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%94%A5%3C/text%3E%3C/svg%3E">
+</head>
+<body>
+<header id="topbar">
+  <div class="brand">
+    <div class="brand-mark" aria-hidden="true"><span class="ice">❄</span><span class="flame">🔥</span></div>
+    <div>
+      <h1>Frozen In Flames <span>Studio One</span></h1>
+      <p>Create · Collaborate · Release · Own</p>
+    </div>
+  </div>
+  <div class="top-actions">
+    <input id="projectTitle" aria-label="Project title" value="Untitled Frozen Session">
+    <button id="btnProjects" class="btn ghost">Projects</button>
+    <button id="btnShare" class="btn ghost">Share</button>
+    <button id="btnPublishTop" class="btn primary">Publish</button>
+    <button id="btnProfile" class="btn ghost" aria-label="Local profile">👤</button>
+  </div>
+</header>
+
+<section id="transport" aria-label="Transport">
+  <button id="btnPlay" class="btn play" aria-label="Play or pause (Space)">▶</button>
+  <button id="btnStop" class="btn" aria-label="Stop">■</button>
+  <button id="btnRecord" class="btn rec" aria-label="Record microphone to selected audio track">● Rec</button>
+  <label>BPM <input id="bpm" type="number" min="40" max="240" value="140"></label>
+  <label>Key
+    <select id="keySel" aria-label="Key"></select>
+  </label>
+  <label>Mode
+    <select id="modeSel" aria-label="Mode">
+      <option>minor</option><option>major</option><option>dorian</option>
+      <option>phrygian</option><option>mixolydian</option><option>harmonicMinor</option>
+    </select>
+  </label>
+  <label class="check"><input id="loopChk" type="checkbox" checked> Loop</label>
+  <label class="check"><input id="metroChk" type="checkbox"> Metronome</label>
+  <div id="position" aria-live="off">Bar 1 · Beat 1</div>
+  <div class="master-meter" aria-label="Master level">
+    <canvas id="meterCanvas" width="120" height="14"></canvas>
+    <span id="peakLabel">-∞ dB</span>
+  </div>
+</section>
+
+<main id="studio">
+  <section id="tracksPane" aria-label="Tracks">
+    <div class="pane-head">
+      <h2>Tracks</h2>
+      <div class="add-track">
+        <button class="btn small" data-add="drums">+ Drums</button>
+        <button class="btn small" data-add="bass">+ Bass</button>
+        <button class="btn small" data-add="keys">+ Keys</button>
+        <button class="btn small" data-add="audio">+ Audio</button>
+        <button class="btn small" data-add="tts">+ Aries TTS</button>
+      </div>
+    </div>
+    <div id="trackList"></div>
+    <div id="timeline" aria-label="Timeline">
+      <div id="playhead"></div>
+      <div id="clipLanes"></div>
+    </div>
+  </section>
+
+  <section id="editorPane" aria-label="Editor">
+    <nav id="editorTabs" role="tablist">
+      <button role="tab" data-tab="sequencer" class="active">Sequencer</button>
+      <button role="tab" data-tab="piano">Piano Roll</button>
+      <button role="tab" data-tab="vocal">Vocal Nine</button>
+      <button role="tab" data-tab="tts">Aries TTS</button>
+      <button role="tab" data-tab="create">Create</button>
+      <button role="tab" data-tab="mix">Mix &amp; Master</button>
+      <button role="tab" data-tab="publish">Publish &amp; Own</button>
+      <button role="tab" data-tab="feed">Feed</button>
+    </nav>
+
+    <div class="tab-page active" id="tab-sequencer">
+      <p class="hint">Tap steps to program the selected drum track. Four bars, sixteen steps each. Velocity follows tap strength rows: kick and snare hit hardest.</p>
+      <div id="stepGrid"></div>
+      <div class="row">
+        <button id="btnClearPattern" class="btn small ghost">Clear pattern</button>
+        <button id="btnHumanize" class="btn small ghost">Humanize velocities</button>
+      </div>
+    </div>
+
+    <div class="tab-page" id="tab-piano">
+      <p class="hint">Selected bass or keys track. Tap a cell to place a note; tap again to remove. Rows are scale notes in the project key.</p>
+      <div id="pianoGrid"></div>
+    </div>
+
+    <div class="tab-page" id="tab-vocal">
+      <p class="hint">Vocal Nine chain on the selected track: gate, three-band EQ, compression, de-ess, saturation, doubler, reverb, delay, freeze sustain.</p>
+      <div class="row" id="presetRow"></div>
+      <div id="fxControls" class="fx-grid"></div>
+    </div>
+
+    <div class="tab-page" id="tab-tts">
+      <p class="hint">Type lyrics. They render in Aries Hilton's own TTS voice, on your device, then land as two tracks the way he builds covers: one clean layer with no effect, one processed layer. Quantize trims silence, snaps to the bar, and time-stretches inside the quantize so phrases fit the rap grid.</p>
+      <textarea id="ttsText" rows="4" aria-label="Lyrics for Aries TTS">Frozen in flames, I built this from nothing. Every bar is mine, every sound is mine.</textarea>
+      <div class="row wrap">
+        <label>Fit to bars
+          <select id="ttsBars"><option value="0">Natural length</option><option value="1">1 bar</option><option value="2" selected>2 bars</option><option value="4">4 bars</option></select>
+        </label>
+        <label>Start bar <input id="ttsStartBar" type="number" min="1" max="4" value="1"></label>
+        <label>Speed <input id="ttsSpeed" type="range" min="0.7" max="1.4" step="0.05" value="1"></label>
+        <button id="btnTtsRender" class="btn primary">Render into tracks</button>
+      </div>
+      <p id="ttsStatus" class="status">Voice model loads on first render (about 95 MB, then cached by your browser). Nothing leaves your device.</p>
+    </div>
+
+    <div class="tab-page" id="tab-create">
+      <div class="cards">
+        <div class="card">
+          <h3>Prompt starter</h3>
+          <p>Describe the record. Drums, 808 bass, and chords are programmed from the prompt, in key.</p>
+          <input id="promptInput" placeholder="dark rage trap with sliding 808s" aria-label="Genre prompt">
+          <button id="btnPrompt" class="btn primary">Generate starter</button>
+        </div>
+        <div class="card">
+          <h3>Chord progression</h3>
+          <p>VariTheory progression in the project key and mode, written to bass and keys.</p>
+          <button id="btnChords" class="btn">New progression</button>
+          <p id="chordReadout" class="status"></p>
+        </div>
+        <div class="card">
+          <h3>Beatbox to drums</h3>
+          <p>Record or import a beatbox. Onsets are detected, classified by band energy, quantized to the grid.</p>
+          <div class="row">
+            <button id="btnBeatboxRec" class="btn">● Record 4 bars</button>
+            <label class="btn ghost file-btn">Import<input id="beatboxFile" type="file" accept="audio/*" hidden></label>
+          </div>
+          <p id="beatboxStatus" class="status"></p>
+        </div>
+        <div class="card">
+          <h3>Pitch trainer</h3>
+          <p>Sing or hum. Live pitch, nearest note, and cents deviation, measured from your microphone.</p>
+          <button id="btnPitch" class="btn">Start pitch display</button>
+          <p id="pitchReadout" class="status big">—</p>
+        </div>
+        <div class="card">
+          <h3>Import</h3>
+          <p>Audio lands on the selected audio track. MIDI notes land on bass and keys.</p>
+          <div class="row">
+            <label class="btn ghost file-btn">Audio file<input id="audioFile" type="file" accept="audio/*" hidden></label>
+            <label class="btn ghost file-btn">MIDI file<input id="midiFile" type="file" accept=".mid,.midi" hidden></label>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Collaborate</h3>
+          <p>Share this project as a link, or open the live co-editing piano roll where peers edit one pattern together over peer-to-peer channels.</p>
+          <div class="row">
+            <button id="btnShare2" class="btn">Copy share link</button>
+            <a class="btn ghost" href="https://frozen-in-flames.github.io/collaborative-midi/" target="_blank" rel="noopener">Live co-editing</a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="tab-page" id="tab-mix">
+      <h3>Mixer</h3>
+      <div id="mixer"></div>
+      <h3>Master &amp; analysis</h3>
+      <div class="row wrap">
+        <label>Master gain <input id="masterGain" type="range" min="0" max="1.5" step="0.01" value="0.9"></label>
+        <button id="btnAnalyze" class="btn">Analyze mixdown</button>
+        <button id="btnExportWav" class="btn primary">Export WAV</button>
+        <button id="btnExportMidi" class="btn">Export MIDI</button>
+      </div>
+      <canvas id="spectrum" width="640" height="120" aria-label="Spectrum"></canvas>
+      <div id="analysisOut" class="status"></div>
+    </div>
+
+    <div class="tab-page" id="tab-publish">
+      <div class="cards">
+        <div class="card">
+          <h3>Provenance packet</h3>
+          <p>Proof of origin: a hash-chained packet over the project and its audio, timestamped, authored by you. Keep it with the song forever.</p>
+          <button id="btnProvenance" class="btn primary">Publish with provenance</button>
+          <pre id="provenanceOut" class="packet"></pre>
+        </div>
+        <div class="card">
+          <h3>Visualizer</h3>
+          <p>Audio-reactive ice and fire, rendered from the live mix. Record it as video for sharing.</p>
+          <canvas id="visualizer" width="640" height="300"></canvas>
+          <div class="row">
+            <button id="btnVizRecord" class="btn">● Record visualizer</button>
+            <a id="vizDownload" class="btn ghost" hidden download="frozen-visualizer.webm">Download video</a>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Royalty dashboard</h3>
+          <p>Percentage royalties. No recoupment. No debt. Ever. Enter gross and splits; every share is paid from the first dollar.</p>
+          <label>Gross revenue $ <input id="royaltyGross" type="number" value="1000" min="0"></label>
+          <div id="splitRows"></div>
+          <button id="btnAddSplit" class="btn small ghost">+ Split</button>
+          <div id="royaltyOut" class="status"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="tab-page" id="tab-feed">
+      <p class="hint">Songs you publish appear here with likes and comments. This feed is stored on this device until the cloud backend phase; nothing here is fake, and nothing leaves your browser.</p>
+      <div id="feedList"></div>
+    </div>
+  </section>
+</main>
+
+<div id="drawer" hidden role="dialog" aria-label="Projects">
+  <div class="drawer-head">
+    <h2>Projects</h2>
+    <button id="btnCloseDrawer" class="btn ghost">✕</button>
+  </div>
+  <div class="row wrap">
+    <button id="btnNewProject" class="btn">New project</button>
+    <button id="btnSaveProject" class="btn primary">Save</button>
+    <button id="btnExportProject" class="btn ghost">Export JSON</button>
+    <label class="btn ghost file-btn">Import JSON<input id="projectFile" type="file" accept=".json" hidden></label>
+  </div>
+  <p class="status">Projects and recorded audio are stored in this browser (IndexedDB). Export JSON to move a project anywhere.</p>
+  <div id="projectList"></div>
+  <div id="profileBox">
+    <h3>Local profile</h3>
+    <label>Name <input id="profileName" value="Aries Hilton"></label>
+    <label>Color <input id="profileColor" type="color" value="#47c2ff"></label>
+    <p class="status">Stored on this device. Cloud accounts arrive with the backend phase; your work is yours either way.</p>
+  </div>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<footer>
+  <p>Frozen In Flames Studio One by Aries Drake Hilton (Frozen In Flames), Lucid Triangulation Records. Your songs, your voice, your ownership.</p>
+</footer>
+
+<script src="js/core.js"></script>
+<script src="js/tts.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
