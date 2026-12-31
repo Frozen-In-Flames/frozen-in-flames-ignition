@@ -1,13 +1,31 @@
 {
   "name": "frozen-in-flames-ignition",
-  "version": "3.0.0",
-  "description": "Frozen In Flames: Ignition — Unified Music Creation Studio by Aries Drake Hilton (Frozen In Flames)",
+  "version": "4.0.0",
+  "description": "Frozen In Flames: Ignition \u2014 Unified Music Creation Studio by Aries Drake Hilton (Frozen In Flames)",
   "private": true,
   "scripts": {
-    "test": "node tests/core.test.js && node tests/server.test.js",
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx tests/core.test.js && tsx tests/server.test.js",
     "server": "node server/server.js",
     "brand-scan": "node scripts/brand-scan.js",
     "migrate": "node scripts/migrate.js"
   },
-  "license": "Apache-2.0"
+  "license": "Apache-2.0",
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "svelte": "^5.64.0"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "tsx": "^4.23.18",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
 }

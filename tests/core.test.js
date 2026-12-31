@@ -1,6 +1,7 @@
 'use strict';
 const assert = require('assert');
-const C = require('../js/core.js');
+const path = require('path');
+const C = require('../src/lib/core.ts').FIFCore;
 
 let passed = 0;
 function test(name, fn) { fn(); passed++; console.log('ok -', name); }
@@ -278,6 +279,87 @@ test('feed search and artist filter', () => {
   assert.strictEqual(C.filterFeed(feed, '', '@aries').length, 1);
   assert.strictEqual(C.filterFeed(feed, 'frozen', 'aries').length, 0);
   assert.strictEqual(C.filterFeed(feed, '', '').length, 2);
+});
+
+
+test('visual mapping: pitch color, velocity size, gain intensity, flashing limiter', () => {
+  const V = require('../src/lib/visuals.ts').FIFVisuals;
+  const c = V.pitchColor(60); // middle C sits on the ice side
+  assert.strictEqual(c.hue, 195);
+  assert.notStrictEqual(V.pitchColor(61).hue, c.hue);
+  assert.ok(V.pitchColor(84).light > V.pitchColor(36).light);
+  assert.ok(V.velocityRadius(1) > V.velocityRadius(0.5));
+  assert.ok(V.velocityRadius(0.5) > V.velocityRadius(0.1));
+  assert.strictEqual(V.gainIntensity(0, 0).band, 'calm');
+  assert.strictEqual(V.gainIntensity(0.12, 0.3).band, 'vivid');
+  assert.strictEqual(V.gainIntensity(0.4, 0.95).band, 'full');
+  assert.ok(V.gainIntensity(0.2, 0.5).intensity > V.gainIntensity(0.05, 0.15).intensity);
+  // disable-flashing caps rate and ceiling hard
+  assert.ok(V.flashingLimiter(0, 1, 0.016, true) <= 0.01);
+  assert.ok(V.flashingLimiter(0.9, 1, 1, true) <= 0.62);
+  assert.ok(V.flashingLimiter(0, 1, 0.016, false) > V.flashingLimiter(0, 1, 0.016, true));
+  assert.strictEqual(V.kaleidoSegments(1), 4);
+  assert.ok(V.kaleidoSegments(5) > V.kaleidoSegments(2));
+  assert.strictEqual(V.meltHue(350, 10, 0.5), 0);
+  const store = { v: null, getItem() { return this.v; }, setItem(k, v) { this.v = v; } };
+  assert.strictEqual(V.loadSettings(store, true).reducedMotion, true);
+  V.saveSettings(store, { reducedMotion: false, disableFlashing: true });
+  assert.deepStrictEqual(V.loadSettings(store, true), { reducedMotion: false, disableFlashing: true });
+});
+
+test('layout smoke: browser, timeline, dock, settings, no visual slider on screen', () => {
+  const fs = require('fs');
+  const html = fs.readFileSync(__dirname + '/../src/App.svelte', 'utf8');
+  for (const id of ['bgCanvas', 'burstCanvas', 'browser', 'browserList', 'ruler', 'laneScroll',
+    'playheadTrail', 'mixerDock', 'settingsDrawer', 'setReducedMotion', 'setDisableFlashing', 'timeSig']) {
+    assert.ok(html.includes('id="' + id + '"'), 'missing #' + id);
+  }
+  assert.ok(!html.includes('ambienceRange'), 'no on-screen visual intensity control');
+  assert.ok(html.includes('initStudio'));
+  assert.ok(html.includes('mountReactIslands'));
+});
+
+
+const V = require('../src/lib/visuals.ts').FIFVisuals;
+test('flash budget caps full-screen flashes at 3 per second, 1 when disabled', () => {
+  const times = [100, 300, 500];
+  assert.strictEqual(V.flashBudget(times, 700, false).allowed, false);
+  assert.strictEqual(V.flashBudget(times, 1200, false).allowed, true);
+  assert.strictEqual(V.flashBudget([100], 400, true).allowed, false);
+  assert.strictEqual(V.flashBudget([], 400, true).allowed, true);
+});
+test('pan places particles left and right', () => {
+  assert.ok(V.panX(0.5, -1) < 0.5);
+  assert.ok(V.panX(0.5, 1) > 0.5);
+  assert.strictEqual(V.panX(0.5, 0), 0.5);
+});
+test('default cloud endpoint is the live backend, empty means local', () => {
+  const fs = require('fs');
+  const social = fs.readFileSync(path.join(__dirname, '..', 'src', 'lib', 'social.ts'), 'utf8');
+  assert.ok(social.includes('DEFAULT_ENDPOINT'));
+  assert.ok(social.includes('cfg.endpoint === undefined'));
+});
+test('spec layout: three views, drawers, history, cpu, swing', () => {
+  const fs = require('fs');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'src', 'App.svelte'), 'utf8');
+  for (const id of ['cpuReadout', 'btnHistory', 'swingRange', 'followAction', 'btnExportStems', 'btnStrum', 'btnArp', 'btnQuantize']) {
+    assert.ok(html.includes('id="' + id + '"'), 'missing ' + id);
+  }
+  assert.ok(html.includes('data-view="session"'));
+  assert.ok(html.includes('data-drawer="mixer"'));
+});
+
+
+test('multi-framework architecture: Svelte shell, React islands, typed store', () => {
+  const fs = require('fs');
+  const app = fs.readFileSync(path.join(__dirname, '..', 'src', 'App.svelte'), 'utf8');
+  const islands = fs.readFileSync(path.join(__dirname, '..', 'src', 'react', 'islands.tsx'), 'utf8');
+  const store = fs.readFileSync(path.join(__dirname, '..', 'src', 'lib', 'store.ts'), 'utf8');
+  assert.ok(app.includes("from 'svelte'"));
+  assert.ok(islands.includes('MixerIsland') && islands.includes('EffectsIsland') && islands.includes('RackIsland'));
+  assert.ok(store.includes('registerActions') && store.includes('mixerChannel'));
+  const tsconfig = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'tsconfig.json'), 'utf8'));
+  assert.strictEqual(tsconfig.compilerOptions.strict, true);
 });
 
 console.log('\n' + passed + ' tests passed');

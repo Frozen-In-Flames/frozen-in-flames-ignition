@@ -210,3 +210,35 @@ that line and labels the line honestly.
 - The author's estate is the supply chain. New capability is
   assembled from his repositories first, with attribution in
   `NOTICE`, before anything outside the estate is considered.
+
+
+## Phase 4 — Design pass, multi-framework rebuild (working)
+
+The interface now follows the studio UI specification: sound is the
+source of all motion, one mapping everywhere (pitch class to a fixed
+twelve-step hue wheel, level to brightness and size, band to fire-low and
+ice-high warmth, transients to bursts and smoke, pan to placement,
+harmony to kaleidoscope and color melt, gain to smoothed intensity,
+silence to dim idle). Layout: transport with CPU, latency, history menu,
+and swing; left browser with drag-in samples; three views of one project
+(arrangement timeline with colored waveform and note clips and a glowing
+playhead trail, session scenes with follow actions, patterns rack and
+playlist); slide-up drawers for piano roll, mixer, effects rack, and
+automation; mixer strips with faders, pan knobs, meters, sends, and bus
+routing; rotary knobs throughout. Interaction animation: pad bursts,
+note ignite, clip pulse, knob glow, ember recording room, TTS text
+dissolving into glowing syllables that land as clips, publish burst with
+provenance seal flash. Feed cards carry seeded cover art, waveform
+players in the same mapping, avatars, and provenance seals. Safety:
+flashes capped at three per second, reduced-motion and disable-flashing
+in Settings only, system preference honored. The hosted cloud is live
+and default; store delivery and payouts remain credential-gated.
+
+The frontend is rebuilt as a full-power multi-framework app:
+TypeScript strict everywhere, Svelte 5 shell and studio frame, React 19
+islands for mixer strips, effects rack, and device chains, one shared
+typed store between frameworks, Vite bundle with no runtime CDN
+dependence, WebGL2/GLSL reactive field with fallbacks, AudioWorklet
+engine thread. Project JSON compatibility is preserved across phases.
+CI runs typecheck, tests, build, and brand scan, then deploys the built
+output to GitHub Pages.

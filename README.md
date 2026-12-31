@@ -10,11 +10,32 @@ Live: https://frozen-in-flames.github.io/frozen-in-flames-ignition/
 
 ## The studio
 
-- **Multitrack session** — drum, bass, keys, marxophone, audio, and Aries TTS tracks;
-  transport with BPM, key, mode, loop, metronome; timeline with playhead;
-  per-track volume, pan, mute, solo; mixer strips. The whole interface
-  reacts to the mix: ice and fire ambience driven by measured gain, with
-  an intensity control and reduced-motion respect.
+- **Design: sound is the source of all motion** — one mapping everywhere.
+  Pitch class is a fixed twelve-step hue wheel; level and velocity are
+  brightness, size, and glow; frequency band is warmth and position (fire
+  lows, ice highs); transients burst and stir smoke; pan places particles
+  left and right; harmony unfolds kaleidoscope symmetry and melts color on
+  chord and key changes; low end breathes depth; smoothed gain is the only
+  intensity dial, calm to vivid to full immersion; silence settles to a
+  dim idle. There are no visual controls on screen: Settings holds only a
+  reduced-motion option (the system preference is honored) and a
+  disable-flashing option, with full-screen flashes capped at three per
+  second. The full-bleed WebGL field (2D fallback) runs smoke, echo
+  trails, and kaleidoscope behind the work, capped pixel ratio, paused
+  when the tab hides.
+- **Layout** — transport bar on top (play, stop, record, loop, metronome,
+  BPM, time signature, key and scale, position, CPU and latency, undo and
+  redo with a history menu, swing); browser on the left (instruments,
+  Aries TTS, creative tools, effects, presets; drop audio files in to
+  place samples); three views of one project in the center (arrangement
+  timeline with colored track headers, arm/mute/solo, waveform and note
+  clips, bar ruler, zoom, glowing playhead trail; session clip-launch
+  scenes with follow actions; patterns channel rack and playlist); slide-up
+  drawers below for piano roll, mixer, effects rack, and automation.
+  Mixer channel strips carry faders, pan knobs, meters, reverb and delay
+  sends, and bus routing; every knob drags, wheels, and keys with a value
+  readout and glow ring. The phone layout collapses the browser to a
+  sheet and keeps the timeline usable.
 - **Undo and redo** — full project history, buttons and keyboard.
 - **Patterns, playlist, session** — pattern length 1, 2, 4, or 8 bars;
   a channel rack holding every pattern; patterns placed on an
@@ -95,8 +116,10 @@ Live: https://frozen-in-flames.github.io/frozen-in-flames-ignition/
   metadata, royalty splits, and provenance, ready for delivery intake.
   Store delivery itself requires distributor credentials held by the
   artist; the package and intake are real, that final step is never faked.
-- **Feed** — published songs with search, artist filter, plays, likes,
-  and comments, local on device or public through your server. Guests
+- **Feed** — modern music-app cards with seeded fire-and-ice cover art, an
+  animated waveform player in the same pitch-color mapping, avatar and
+  handle, provenance seal, plays, likes, and comments, search and artist
+  filter, local on device or public through the live backend. Guests
   listen free; publishing, likes, comments, follows, and cloud saves
   need an account. Song view carries a reactive canvas and a shareable
   public song page on your server host. Artist profiles list songs and
@@ -117,14 +140,16 @@ tables); the default embedded store mirrors it exactly, and
 `DATABASE_URL` plus an operator-installed SQL driver switches to an
 external SQL database via `scripts/migrate.js`. The client speaks the
 contract through `js/fif-cloud.js`, queues saves offline, and flushes
-when the network returns. Run it anywhere you control, enter its address in the Cloud tab,
-and the studio gains accounts, sync, public publishing, and live rooms
-where edits stream to everyone present. Without a server, everything
-works in local mode and says so. Peer-to-peer collaboration also works
+when the network returns. The hosted cloud is live at
+https://frozen-in-flames.apps.grok.bot and is the studio's default
+endpoint: accounts, sync, public publishing, and live rooms work out of
+the box. The address is configurable in the Cloud tab; clearing it falls
+back to local mode on the device, labeled plainly. The same server also
+runs anywhere the artist controls. Peer-to-peer collaboration also works
 with no server at all, through copy-paste connection codes.
 
-Nothing is faked: there is no hosted cloud until the artist deploys the
-server, and the product labels local versus connected state plainly.
+Nothing is faked: the product labels local versus connected state
+plainly, and store delivery and payouts remain credential-gated.
 
 ## Assembled from the estate
 
@@ -149,9 +174,9 @@ All estate repositories live under https://github.com/Frozen-In-Flames
 
 ## Honest limits
 
-- The live site is static. Accounts, cloud storage, public feed, and
-  rooms activate when the included server is deployed and connected;
-  until then the studio is local-first and labeled that way.
+- The hosted cloud is live at https://frozen-in-flames.apps.grok.bot
+  (health, feed, and the cloud client verified). The studio defaults to
+  it; clearing the address in the Cloud tab returns to labeled local mode.
 - Share links carry project structure and patterns; recorded audio moves
   through project export, cloud storage, and the saved-project store.
 - Store delivery requires distributor credentials held by the artist.
@@ -167,19 +192,31 @@ All estate repositories live under https://github.com/Frozen-In-Flames
 
 ## Engineering
 
-Zero-dependency static client, modular: `js/core.js` (pure logic shared
-by browser and tests), `js/plugins.js` (insert registry and chain
-builder), `js/engine.js` (graph, buses, sends, automation, instruments,
-warp, audio-thread metering), `js/fif-cloud.js` (versioned cloud client), `js/social.js`
-(cloud integration, rooms, peer link), `js/ui.js` (reactive interface), `js/tts.js` (voice model
-loader), `js/app.js` (studio), `js/worklet.js` (audio thread processor).
+Full-power multi-framework client, TypeScript strict everywhere,
+bundled with Vite, no runtime CDN dependence. **Svelte 5** is the app
+shell and studio frame (`src/App.svelte`: transport, browser, timeline,
+drawers, feed). **React 19 islands** mount inside it for the mixer
+channel strips, the Vocal Nine effects rack with device macro, and the
+plugin device chains (`src/react/`), proving both frameworks in one
+product. A shared typed store and event bus (`src/lib/store.ts`) carries
+one project state between them; no duplicated copies. Typed modules:
+`src/lib/core.ts` (pure logic shared by browser and tests),
+`src/lib/plugins.ts` (insert registry and chain builder),
+`src/lib/engine.ts` (Web Audio graph, buses, sends, automation,
+instruments, warp, AudioWorklet metering), `src/lib/visuals.ts`
+(WebGL2/GLSL reactive field with WebGL1 and 2D fallbacks, one
+sound-to-sight mapping), `src/lib/fif-cloud.ts` (versioned cloud
+client), `src/lib/social.ts` (cloud integration, rooms, peer link),
+`src/lib/tts.ts` (voice model loader), `src/lib/studio.ts` (studio
+controller), `public/audio-worklet.js` (audio thread processor).
 Server: `server/server.js`, `server/store.js`,
 `server/migrations/`, `scripts/migrate.js`. Contract: `API.md`.
-Attribution: `NOTICE`. Status tracking: `ROADMAP.md`. Served from the repository root with
-`.nojekyll`. Continuous integration runs syntax checks, the full test
-suite, and a brand scan on every push.
+Attribution: `NOTICE`. Status tracking: `ROADMAP.md`. The Vite build
+deploys to GitHub Pages from CI. Continuous integration runs strict
+typecheck, the full test suite, the production build, and a brand scan
+on every push.
 
-Tests: `npm test` — 27 unit tests (project model, history, automation,
+Tests: `npm test` — 34 unit tests (project model, history, automation,
 routing, comping, latency, warp, patterns and playlist, piano tools,
 plugin registry, distribution package, migration, royalties, provenance,
 MIDI bytes, share round-trip, analysis, beatbox mapping) plus 47 server

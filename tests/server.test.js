@@ -8,7 +8,7 @@ const path = require('path');
 process.env.IGNITION_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'ignition-test-'));
 process.env.IGNITION_SECRET = 'test-secret';
 const { createServer } = require('../server/server.js');
-const C = require('../js/core.js');
+const C = require('../src/lib/core.ts').FIFCore;
 
 async function main() {
   const server = createServer();
